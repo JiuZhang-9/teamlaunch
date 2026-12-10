@@ -39,9 +39,9 @@ npm run verify:all && npm run verify:qa && npm run typecheck && npm run lint   #
 `docs/design-system/`｜分发与现场排障 `docs/DELIVERY.md`｜开发细节 `docs/DEVELOPMENT.md`｜
 决策与待办登记 `docs/decisions/OPEN-DECISIONS.md` + `docs/decisions/ADR-001..008`
 
-## 当前状态（2026-11-21，latest = v1.11.0 已发布）
+## 当前状态（2026-12-10，latest = v1.12.2 已发布）
 
-- v1.0.13 起逐版发布到 **v1.9.1**（latest = v1.9.1；自 1.1.0 起小修改按最后一位递增，
+- v1.0.13 起逐版发布到 **v1.12.2**（latest = v1.12.2；自 1.1.0 起小修改按最后一位递增，
   大改按 minor 递增：1.2.0 起每块功能一个 minor）
 - 用户反馈多批：v1.0.33（隐私门披露 / 书签两步 / 更新进度环）、v1.0.34（窗口尺寸记忆 / 卡片框选 /
   分组多选删 / 组名点击改名）、v1.0.35（连锁收藏 / 面板透明度 / Ctrl+空格 / Ctrl+Tab / 图标重画）、
@@ -119,6 +119,23 @@ npm run verify:all && npm run verify:qa && npm run typecheck && npm run lint   #
   网址/路径时不显示；不写最近打开、不进同步/上报。门禁 `verify:web-search`（模板解析/URL 拼接/
   网址识别/exe↔目录匹配/四端接线）。安装包
   `dist/installer/TeamLaunch-Setup-1.11.0.exe`（118,445,306，sha512 已对 latest.yml）
+- v1.12.0（2026-12-04，**随 v1.12.2 一起发布**——1.12.2 包含本批全部改动）：搜索匹配
+  「设置 · 通用 · 打开网页的浏览器」自己的书签（Chromium 只读、按需、主进程 60s 缓存、
+  单独「浏览器书签」段；与网页入口按完整 URL 去重，空查询不铺；Ctrl+Alt+F 程序专用范围不含）；
+  主窗口搜索收藏格补「取消收藏」、最近打开格补收藏星标（未加入入口的临时项不显示）；
+  新增 `shared/bookmark-match.ts` + `shared/browser-match.ts` + `main/bookmarkSearch.ts` +
+  `renderer/lib/bookmarkSearch.ts`，`verify:bookmarks` 扩断言
+- v1.12.1（2026-12-09，随 1.12.2 发布）：任务栏白色“未知应用”占位图修复——主/快捷窗口显式
+  `icon` = 随包 `icon.ico`，启动设 `app.setAppUserModelId('com.teamlaunch.app')`；
+  `autoLaunch` 增加 `TL_PROFILE` 守卫（QA 档案不改真实开机自启）；`verify:wiring` 加 R26/R27
+- v1.12.2（2026-12-10，已发布；commit `1fdda40` + tag/Release v1.12.2 四件套，
+  exe 118,521,859；局域网镜像已同步 1.12.2 三件套）：四项用户反馈——
+  ① 搜索排序：本机程序排在浏览器书签之前（分区顺序「入口 → 本机程序 → 浏览器书签」）；
+  ② 主/快捷窗口「最近打开」右键补齐「添加到入口（固定到快捷栏）」「添加收藏」——
+  未加入入口项直接落 personal 并返回新 id，添加收藏一步完成；主窗口搜索补开右键菜单；
+  ③ 收藏角标统一为五角星：实心=已收藏、空心=未收藏，不再用叉号；
+  ④ 设置/帮助/更新日志支持点遮罩空白关闭（`Dialog.closeOnBackdrop`，表单弹窗不放开）。
+  `verify:recent` 增补排序/右键文案/星标源码断言
 - **O-05 已全关**（PVR + Dependabot alerts + security updates，均复核）；仍待办：
   局域网多机同步 + 员工机 per-user 装法（**仅公司环境测**，用户 2026-10-20 去公司实测）、
   360 信任区（用户"先这样吧"）、代码签名（用户"不着急"）、O-01..O-03 三个 PM 小裁定（有默认实现）、
