@@ -19,6 +19,10 @@ files:
 extraResources:
   - from: build/tray.ico
     to: tray.ico
+  # 主窗口 / 任务栏图标：BrowserWindow 显式引用（否则无边框 Electron 窗口在 Windows
+  # 上可能显示白色"未知应用"占位图，2026-12-09 用户反馈）。
+  - from: build/icon.ico
+    to: icon.ico
   # 更新日志随包分发（设置·关于 →「查看更新日志」直接读它渲染，离线也能看）
   - from: CHANGELOG.md
     to: CHANGELOG.md

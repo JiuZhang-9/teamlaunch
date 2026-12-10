@@ -322,6 +322,36 @@ export async function listBookmarkBrowsers(): Promise<BookmarkBrowser[]> {
   return listBookmarkBrowsersAt(process.env.LOCALAPPDATA ?? '', process.env.APPDATA ?? '');
 }
 
+/**
+ * 读一个数据目录下所有 profile 的书签。
+ *
+ * 只在主进程内部由两条路径调用：用户显式「导入书签」（scanBookmarks），
+ * 以及搜索书签索引（bookmarkSearch.ts，按设置里的浏览器读取）。
+ * **绝不接受渲染层传入的任意路径**。
+ */
+export async function scanBookmarkDir(dir: string, browserName: string): Promise<BookmarkSource[]> {
+  const sources: BookmarkSource[] = [];
+  let entries: string[];
+  try {
+    entries = (await readdir(dir, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+  } catch {
+    return [];
+  }
+  for (const profile of entries) {
+    const file = join(dir, profile, 'Bookmarks');
+    try {
+      if (!(await stat(file)).isFile()) continue;
+      const items = parseBookmarks(JSON.parse(await readFile(file, 'utf8')));
+      if (items.length > 0) sources.push({ browser: browserName, profile, path: file, items });
+    } catch {
+      /* 单个 profile 读失败（被占用/损坏）不连累其它 profile */
+    }
+  }
+  return sources;
+}
+
 /** 第二步：读**用户选定的那一个**浏览器的书签（每次都在用户显式动作下发生）。 */
 export async function scanBookmarks(browserId: unknown): Promise<BookmarkSource[]> {
   if (typeof browserId !== 'string') return [];
@@ -329,25 +359,5 @@ export async function scanBookmarks(browserId: unknown): Promise<BookmarkSource[
      绝不按渲染层传入的任意路径读盘。 */
   const def = discovered.get(browserId) ?? browserDefs().find((b) => b.id === browserId);
   if (def === undefined) return [];
-
-  const sources: BookmarkSource[] = [];
-  let entries: string[];
-  try {
-    entries = (await readdir(def.dir, { withFileTypes: true }))
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name);
-  } catch {
-    return [];
-  }
-  for (const profile of entries) {
-    const file = join(def.dir, profile, 'Bookmarks');
-    try {
-      if (!(await stat(file)).isFile()) continue;
-      const items = parseBookmarks(JSON.parse(await readFile(file, 'utf8')));
-      if (items.length > 0) sources.push({ browser: def.name, profile, path: file, items });
-    } catch {
-      /* 单个 profile 读失败（被占用/损坏）不连累其它 profile */
-    }
-  }
-  return sources;
+  return scanBookmarkDir(def.dir, def.name);
 }

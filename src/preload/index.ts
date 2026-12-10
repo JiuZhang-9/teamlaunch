@@ -12,6 +12,7 @@ import type {
   AppUpdateEvent,
   DiagnosticSnapshot,
   BookmarkBrowser,
+  BookmarkSearchSnapshot,
   BookmarkSource,
   FavoriteItem,
   SavedChain,
@@ -365,6 +366,8 @@ const api: TeamLaunchApi = {
     browsers: () => invoke<BookmarkBrowser[]>('tl:bookmarks-browsers'),
     /** 第二步：读用户选定的那一个浏览器的书签。 */
     scan: (browserId) => invoke<BookmarkSource[]>('tl:bookmarks-scan', browserId),
+    /** 搜索书签：按设置里的浏览器读取它自己的书签（未指定时系统默认）。只读、仅本机。 */
+    searchIndex: () => invoke<BookmarkSearchSnapshot>('tl:bookmarks-search-index'),
   },
   /* 设置·关于页：随包的更新日志（打包版读 resources/CHANGELOG.md）。 */
   about: {

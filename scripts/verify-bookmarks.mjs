@@ -17,6 +17,13 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { listBookmarkBrowsersAt, scanBookmarks } from '../src/main/bookmarks.ts';
+import { pickBrowserDataDir } from '../src/shared/browser-match.ts';
+import {
+  bookmarkEntryOf,
+  rankBookmarks,
+  scoreBookmark,
+  BOOKMARK_SEARCH_MAX,
+} from '../src/shared/bookmark-match.ts';
 
 let failed = 0;
 const check = (name, ok, detail = '') => {
@@ -104,6 +111,52 @@ try {
   check('scan 动态发现浏览器也能读', quarkSources.length === 1 && quarkSources[0]?.items.length === 2);
 
   check('scan 未登记 id 返回空（不按任意路径读盘）', (await scanBookmarks('auto:c:\\not\\allowed')).length === 0);
+
+  /* ---- 搜索书签（1.12.0）：设置里的浏览器 exe → 数据目录，以及书签打分 ---- */
+  const dirs = [
+    { name: 'Google Chrome', dir: join(local, 'Google', 'Chrome', 'User Data') },
+    { name: 'Microsoft Edge', dir: join(local, 'Microsoft', 'Edge', 'User Data') },
+    { name: 'Tabbit Browser', dir: join(local, 'Tabbit Browser', 'User Data') },
+    { name: '千问浏览器', dir: join(local, 'Qianwen', 'User Data') },
+  ];
+  check(
+    'exe 映射：chrome.exe → Chrome 数据目录',
+    pickBrowserDataDir('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', dirs)?.name === 'Google Chrome',
+  );
+  check(
+    'exe 映射：msedge.exe → Edge 数据目录',
+    pickBrowserDataDir('C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', dirs)?.name === 'Microsoft Edge',
+  );
+  check(
+    'exe 映射：Tabbit Browser.exe → Tabbit 数据目录',
+    pickBrowserDataDir('D:\\Program Files\\Tabbit Browser\\Application\\Tabbit Browser.exe', dirs)?.name === 'Tabbit Browser',
+  );
+  check(
+    'exe 映射：qianwen.exe 与 Qianwen 目录（包含关系）',
+    pickBrowserDataDir('C:\\Users\\x\\AppData\\Local\\Programs\\QianwenApp\\qianwen.exe', dirs)?.name === '千问浏览器',
+  );
+  check('exe 映射：Firefox 不误配 Chromium 目录', pickBrowserDataDir('C:\\Program Files\\Mozilla Firefox\\firefox.exe', dirs) === null);
+  check('exe 映射：空路径返回 null', pickBrowserDataDir('', dirs) === null);
+
+  const bm = { id: 'bm-1', title: '飞书 - 协作平台', url: 'https://www.feishu.cn/download', browser: 'Chrome', profile: 'Default' };
+  check('书签打分：标题命中 > 仅网址命中', scoreBookmark(bm, '飞书') > scoreBookmark(bm, 'download'));
+  check('书签打分：域名命中', scoreBookmark(bm, 'feishu.cn') > 0);
+  check('书签打分：不命中为 0', scoreBookmark(bm, '完全无关的词') === 0);
+  check('书签打分：空查询为 0', scoreBookmark(bm, '   ') === 0);
+  const ranked = rankBookmarks([
+    { ...bm, id: 'bm-2', title: '飞书文档', url: 'https://docs.feishu.cn/' },
+    { ...bm, id: 'bm-3', title: '飞书', url: 'https://www.feishu.cn/' },
+    { ...bm, id: 'bm-4', title: '其他', url: 'https://example.com/飞书' },
+  ], '飞书', 3);
+  check('书签排序：完整标题相等排最前', ranked[0]?.item.id === 'bm-3');
+  check('书签排序：limit=0 返回空', rankBookmarks([bm], '飞书', 0).length === 0);
+  check('索引上限是正数且不超过入口单页上限的合理倍数', BOOKMARK_SEARCH_MAX >= 100 && BOOKMARK_SEARCH_MAX <= 5000);
+  const longTitle = '很长的书签标题'.repeat(10);
+  const entry = bookmarkEntryOf({ ...bm, title: longTitle });
+  check('书签合成入口：名称截到 40 字、类型 web、id 稳定', entry.type === 'web' && entry.name.length <= 40 && entry.id === 'bm-1');
+  check('书签合成入口：网址原样保留', entry.url === bm.url);
+  const noTitle = bookmarkEntryOf({ ...bm, title: '   ' });
+  check('书签合成入口：无标题时用域名兜底', noTitle.name === 'feishu.cn');
 } finally {
   await rm(base, { recursive: true, force: true });
 }

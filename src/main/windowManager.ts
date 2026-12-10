@@ -93,6 +93,13 @@ export function rendererUrl(hash = ''): string {
 function windowOptions(extra: Electron.BrowserWindowConstructorOptions) {
   return {
     show: false,
+    /* 任务栏 / Alt+Tab 图标（2026-12-09 用户反馈"任务栏图标没识别到"）：
+       此前不设 icon，Windows 对无边框 Electron 窗口未必回落到 exe 内嵌图标，
+       任务栏会显示一张白色"未知应用"占位图。显式指到随包的 icon.ico（开发态读 build/），
+       与 exe、安装包、托盘同一张源图。 */
+    icon: app.isPackaged
+      ? path.join(process.resourcesPath, 'icon.ico')
+      : path.join(app.getAppPath(), 'build', 'icon.ico'),
     // 首帧前的底色：取允许直写的 #000（P0-2 例外），避免加载闪白；
     // 真正的画布色由渲染层 Token（--bg-canvas）接管。
     backgroundColor: '#000000',

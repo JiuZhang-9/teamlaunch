@@ -8,7 +8,7 @@
  *
  * 1.4.0（2026-10-27）：结果区改用与快捷窗口共用的 `PaletteResults`——
  * 剪贴板候选、收藏、最近打开、本机程序与面板走同一套构造与去重逻辑。
- * 主窗口不做右键收藏与 Alt+序号（用户明确 C4 不做）。
+ * 主窗口不再显示 Alt+序号，但右键菜单与快捷窗口共用（1.12.2 起）。
  *
  * 1.8.7（2026-11-15）：从「替换整个内容区」改成「顶部浮层卡」——外壳把本组件装进一张
  * 限高（面板 50%）的圆角卡片，底下当前页透出并被遮罩压暗。因此根节点从 h-full 换成
@@ -34,6 +34,10 @@ export interface WindowSearchViewProps {
   onOpen(hit: PaletteHit): void;
   /** 剪贴板新内容 / 本机程序行的「加为入口」。 */
   onAddToPersonal(hit: PaletteHit): void;
+  /** 最近打开里未加入入口的项 → 个人入口（右键「添加到入口（固定到快捷栏）」）。 */
+  onAddRecentEntry?(hit: PaletteHit): void;
+  /** 最近打开里未加入入口的项 → 加为入口并收藏（右键「添加收藏」）。 */
+  onFavoriteRecent?(hit: PaletteHit): void;
   /** 最近打开记录总数（含被开关隐藏的直接项）：标题行与「已隐藏」提示用。 */
   recentCount: number;
   onClear(): void;
@@ -42,13 +46,17 @@ export interface WindowSearchViewProps {
   teamUnavailable: boolean;
   /** 收藏拖拽排序（1.10.0）：传拖动后的可见收藏 id 顺序给主进程。 */
   onReorderFavorites?(orderedIds: string[]): void;
+  /** 收藏 / 取消收藏（1.12.0）：收藏格右上角 X、最近打开格右上角星标。 */
+  onToggleFavorite?(entryId: string): void;
+  /** 该入口当前是否已收藏（右键菜单用；主窗口不传 enableFavoriteMenu）。 */
+  isFavorite?(entryId: string): boolean;
   /** 网页搜索（1.11.0）：查询非空且不像网址/路径时，结果区底部显示一行。 */
   webSearch?: { query: string; engine?: string; onRun(): void };
 }
 
 export function WindowSearchView({
-  query, hits, debouncing, quickAccess, tabLabel, icons, runtime, selectedIndex, onSelectIndex, onOpen, onAddToPersonal, recentCount, onClear,
-  programScanning, programError, teamUnavailable, onReorderFavorites, webSearch,
+  query, hits, debouncing, quickAccess, tabLabel, icons, runtime, selectedIndex, onSelectIndex, onOpen, onAddToPersonal, onAddRecentEntry, onFavoriteRecent, recentCount, onClear,
+  programScanning, programError, teamUnavailable, onReorderFavorites, onToggleFavorite, isFavorite, webSearch,
 }: WindowSearchViewProps) {
   const { settings, patch } = useSettings();
   return (
@@ -68,10 +76,14 @@ export function WindowSearchView({
         iconFor={(id) => icons[id] ?? null}
         onOpen={onOpen}
         onAddToPersonal={onAddToPersonal}
+        onAddRecentEntry={onAddRecentEntry}
+        onFavoriteRecent={onFavoriteRecent}
         recentCount={recentCount}
         recentIncludeUnlisted={settings.recentIncludeUnlisted}
         onToggleRecentIncludeUnlisted={(next) => void patch({ recentIncludeUnlisted: next })}
-        enableFavoriteMenu={false}
+        onToggleFavorite={onToggleFavorite}
+        isFavorite={isFavorite}
+        enableFavoriteMenu
         showAltHints={false}
         scope="entries"
         /* 方格模式（1.9.0）：86×86 正方格自适应列数，一行放更多（用户反馈扁格太宽）。 */

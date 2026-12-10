@@ -49,6 +49,7 @@ import {
   type PaletteHit,
 } from '../../lib/palette-source.ts';
 import { usePrograms } from '../../lib/programs.ts';
+import { useBookmarkSearch } from '../../lib/bookmarkSearch.ts';
 import { useFavorites } from '../../store/favoriteStore.tsx';
 import { recordDirectOpen, useRecentOpens } from '../../lib/recentOpens.ts';
 import { syncPresentation } from '../../services/syncCopy.ts';
@@ -85,7 +86,7 @@ export function MainWindowShell() {
   const { snapshot, refresh } = useSync();
   const { settings, patch } = useSettings();
   const edit = useEdit();
-  const { config: personal, usage, beginImport, addEntries: addPersonalEntries, addGroup: addPersonalGroup, renameGroup: personalRenameGroup, moveGroup: personalMoveGroup, removeGroup: personalRemoveGroup, removeGroups: personalRemoveGroups, sortGroupsByName: personalSortGroupsByName } = usePersonal();
+  const { config: personal, usage, beginImport, addEntries: addPersonalEntries, addRecentEntry, addGroup: addPersonalGroup, renameGroup: personalRenameGroup, moveGroup: personalMoveGroup, removeGroup: personalRemoveGroup, removeGroups: personalRemoveGroups, sortGroupsByName: personalSortGroupsByName } = usePersonal();
   /** 连锁收藏（2026-10-19）：这里只用「保存」——主页负责展示与启动。 */
   const { chains, save: saveChain, resolve: resolveChain } = useChains();
   const { push } = useToasts();
@@ -240,8 +241,14 @@ export function MainWindowShell() {
 
   /* ---------- 主窗口搜索（1.4.0）：与快捷窗口共用候选/打分/去重 ---------- */
   const programs = usePrograms();
-  const { favoriteIds, reorder: reorderFavorites } = useFavorites();
+  const { favoriteIds, isFavorite, reorder: reorderFavorites, toggleFavorite } = useFavorites();
   const recent = useRecentOpens();
+  /* 搜索态：输入框聚焦（空查询 = 快速打开）或已有查询词；编辑态不参与搜索。
+     提到 hits 之前：书签索引要不要读，取决于搜索态是否打开（按需读取）。 */
+  const showSearch = tab !== 'home' && !editing && (searching || searchFocused);
+  const quickAccess = showSearch && !searching;
+  /** 搜索书签（1.12.0）：按设置里的浏览器读取它自己的书签；空查询 / 程序范围不读。 */
+  const bookmarkIndex = useBookmarkSearch(showSearch);
   /** 全部候选（团队 + 本机）：收藏/最近/剪贴板去重用。团队侧用已发布配置，不用编辑草稿。 */
   const allCandidates = useMemo(
     () => buildCandidates(snapshot.config?.groups ?? [], personal.groups),
@@ -268,16 +275,13 @@ export function MainWindowShell() {
         recentIncludeUnlisted: settings.recentIncludeUnlisted,
         programHits,
         chains: chains.map((c) => ({ id: c.id, name: c.name, steps: c.entryIds.length })),
+        bookmarks: bookmarkIndex.items,
         maxRows: MAX_WINDOW_ROWS,
         /* 方格 86px 一行 8 个（1.9.0）：收藏/最近行不再只给 6 个留位。 */
         sectionMax: WINDOW_SECTION_MAX,
       }),
-    [allCandidates, searchCandidates, clip, debouncedQuery, favoriteIds, recent, settings.recentIncludeUnlisted, programHits, chains],
+    [allCandidates, searchCandidates, clip, debouncedQuery, favoriteIds, recent, settings.recentIncludeUnlisted, programHits, chains, bookmarkIndex.items],
   );
-
-  /* 搜索态：输入框聚焦（空查询 = 快速打开）或已有查询词；编辑态不参与搜索。 */
-  const showSearch = tab !== 'home' && !editing && (searching || searchFocused);
-  const quickAccess = showSearch && !searching;
 
   /* 网页搜索（1.11.0）：搜索态打开时读一次浏览器默认引擎名（只读解析，不打开浏览器）；
      读不到时主进程会回退 Bing——这里没有引擎名也能用，只是底部行文案用通用说法。 */
@@ -532,6 +536,15 @@ export function MainWindowShell() {
   /** 主窗口搜索结果：系统程序直接开（成功记最近打开），连锁走启动链路（1.9.0），其余走既有 openEntry（含失败解释）。 */
   const handleSearchOpen = useCallback(
     (hit: PaletteHit) => {
+      if (hit.kind === 'bookmark') {
+        /* 书签不是入口：按普通网页打开（仍走设置里的浏览器），不落库；
+           打开成功后按"直接打开的网页"记一条最近打开。失败如实说明。 */
+        void api.entries.openObject(hit.entry).then((r) => {
+          if (r.ok) recordDirectOpen(hit.entry, settings.recentIncludeUnlisted);
+          else push({ title: `没能打开书签「${hit.entry.name}」，请在浏览器里确认链接`, tone: 'danger', duration: 6000 });
+        });
+        return;
+      }
       if (hit.kind === 'system') {
         void api.entries.openObject(hit.entry).then((r) => {
           if (r.ok) recordDirectOpen(hit.entry, settings.recentIncludeUnlisted);
@@ -577,6 +590,52 @@ export function MainWindowShell() {
       void quickAddFromText(text);
     },
     [clip, quickAddFromText],
+  );
+
+  /* 最近打开右键（1.12.2 用户要求）：未加入入口的项可以直接落成个人入口，
+     或"加为入口 + 收藏"一步到位。两处窗口共用同一套语义。 */
+  const handleRecentAddEntry = useCallback(
+    (hit: PaletteHit) => {
+      if (!hit.unlisted) return;
+      void (async () => {
+        try {
+          const res = await addRecentEntry(hit.entry);
+          if (!res.ok) {
+            push({ title: res.reason ?? `没能添加「${hit.entry.name}」到个人入口`, tone: 'warn' });
+            return;
+          }
+          push({ title: `已添加「${hit.entry.name}」到个人入口`, tone: 'success' });
+        } catch {
+          push({ title: '没能保存个人入口，请稍后再试', tone: 'danger' });
+        }
+      })();
+    },
+    [addRecentEntry, push],
+  );
+
+  const handleRecentFavorite = useCallback(
+    (hit: PaletteHit) => {
+      if (!hit.unlisted) return;
+      void (async () => {
+        try {
+          const res = await addRecentEntry(hit.entry);
+          if (!res.ok || res.id === undefined) {
+            push({ title: res.reason ?? `没能添加「${hit.entry.name}」到个人入口`, tone: 'warn' });
+            return;
+          }
+          const ok = await toggleFavorite(res.id);
+          push({
+            title: ok
+              ? `已添加「${hit.entry.name}」并收藏`
+              : `已添加「${hit.entry.name}」，但收藏没成功`,
+            tone: ok ? 'success' : 'warn',
+          });
+        } catch {
+          push({ title: '没能保存个人入口，请稍后再试', tone: 'danger' });
+        }
+      })();
+    },
+    [addRecentEntry, toggleFavorite, push],
   );
 
   /* 主窗口搜索的键盘操作（1.5.2）：方向键移动、回车 / 空格打开、Ctrl+回车加为入口。
@@ -1284,12 +1343,16 @@ export function MainWindowShell() {
                       onSelectIndex={setSearchIndex}
                       onOpen={handleSearchOpen}
                       onAddToPersonal={handleSearchAdd}
+                      onAddRecentEntry={handleRecentAddEntry}
+                      onFavoriteRecent={handleRecentFavorite}
                       recentCount={recent.length}
                       onClear={() => setQuery('')}
                       programScanning={programs.scanning}
                       programError={programs.error}
                       teamUnavailable={!p.renderable && personal.groups.some((g) => g.entries.length > 0)}
                       onReorderFavorites={reorderFavorites}
+                      onToggleFavorite={(entryId) => void toggleFavorite(entryId)}
+                      isFavorite={isFavorite}
                       webSearch={
                         webSearchAvailable
                           ? { query, engine: webSearchEngine?.engine, onRun: () => void runWebSearch() }

@@ -45,6 +45,11 @@ if (profile && profile !== 'default') {
   app.setPath('userData', path.join(app.getPath('appData'), `TeamLaunch-${profile}`));
 }
 
+/* Windows 任务栏身份（2026-12-09）：进程不设 AppUserModelID 时，任务栏找不到应用身份，
+   可能显示"未知应用"占位图标（用户实测）。这里与 electron-builder 的 appId 保持一致；
+   NSIS 建出的开始菜单快捷方式用的也是这个 id，运行中/固定的按钮与快捷方式才能对上。 */
+if (process.platform === 'win32') app.setAppUserModelId('com.teamlaunch.app');
+
 /** 装配期读到的设置，之后由设置面板的 patch 同步更新（客户端按它决定发现与轮询）。 */
 let currentSettings: Settings = SettingsSchema.parse({});
 let memberClient: MemberSyncClient | null = null;

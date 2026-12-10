@@ -49,7 +49,7 @@ export function HelpDialog({ onClose }: { onClose(): void }) {
   };
 
   return (
-    <Dialog title="帮助" width="normal" onClose={onClose}>
+    <Dialog title="帮助" width="normal" onClose={onClose} closeOnBackdrop>
       <Section title="页面与入口">
         <SheetRow label={APP_HOTKEY_LABELS.tabTeam} keys={keyOf('tabTeam')} />
         <SheetRow label={APP_HOTKEY_LABELS.tabPersonal} keys={keyOf('tabPersonal')} />

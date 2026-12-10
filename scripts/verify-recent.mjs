@@ -190,6 +190,19 @@ check('workbench 记录入口/直接项/连锁三种动作',
 check('palette 用 findEntryIndex 合并现有入口', palette.includes('findEntryIndex') && palette.includes('probeOfRecent'));
 check('两处窗口都传 recentIncludeUnlisted', mini.includes('recentIncludeUnlisted') && main.includes('recentIncludeUnlisted'));
 check('PaletteResults 有开关与隐藏提示', results.includes('recentIncludeUnlisted') && results.includes('已隐藏'));
+check(
+  '最近打开右键菜单含「添加到入口 / 添加收藏」',
+  results.includes('添加到入口（固定到快捷栏）') && results.includes('添加收藏'),
+);
+check(
+  '收藏角标统一为五角星（实心=已收藏），不再用 X',
+  results.includes('fill="currentColor"') && !results.includes('<X '),
+);
+check(
+  '搜索结果分区：本机程序在浏览器书签之前',
+  palette.includes('...programsToShow, ...bookmarkHits') &&
+    results.indexOf("sectionLabel('本机程序'") < results.indexOf("sectionLabel('浏览器书签'"),
+);
 check('settings schema 默认开启', /recentIncludeUnlisted:\s*z\.boolean\(\)\.default\(true\)/.test(schema));
 check('设置面板暴露开关', settings.includes('recentIncludeUnlisted'));
 

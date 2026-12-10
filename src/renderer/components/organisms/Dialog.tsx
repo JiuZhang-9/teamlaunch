@@ -16,6 +16,12 @@ export interface DialogProps {
   describedBy?: string;
   width?: 'normal' | 'wide' | 'xwide';
   onClose?(): void;
+  /**
+   * 点窗口外空白（遮罩）关闭（1.12.2 用户要求）。
+   * 只给设置 / 帮助 / 更新日志这类只读或即时生效的弹窗开；
+   * 带输入内容的表单弹窗不默认放开，避免误点丢内容。
+   */
+  closeOnBackdrop?: boolean;
   initialFocus?: RefObject<HTMLElement | null>;
   footer?: ReactNode;
   /** 覆写内容区类名（设置对话框用：左侧栏 + 独立滚动的内容列，不需要外层整体滚动）。 */
@@ -31,6 +37,7 @@ export function Dialog({
   describedBy,
   width = 'normal',
   onClose,
+  closeOnBackdrop = false,
   initialFocus,
   footer,
   bodyClassName,
@@ -93,6 +100,7 @@ export function Dialog({
         aria-hidden
         className="absolute inset-0"
         style={{ background: 'var(--bg-canvas)', opacity: 0.72 }}
+        onClick={closeOnBackdrop && onClose ? requestClose : undefined}
       />
       <div
         ref={panelRef}

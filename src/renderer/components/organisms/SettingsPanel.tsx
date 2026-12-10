@@ -321,6 +321,7 @@ export function SettingsPanel({
       title="设置"
       width="xwide"
       onClose={onClose}
+      closeOnBackdrop
       /* 高度恒定（560）：切页不再改变窗口大小；内容超出由内容列的 ScrollArea 吸收
          （滚动时显示、停 800ms 淡出，与卡片页同一交互）。小窗口下 flex 收缩兜底。 */
       bodyClassName="flex h-[560px] min-h-0 overflow-hidden"
@@ -564,7 +565,8 @@ export function SettingsPanel({
             <Divider />
             <SectionHead>网页打开方式</SectionHead>
             <p className="t-2xs mb-2 text-[var(--meta)]">
-              默认跟随系统。指定后所有网页入口都用它打开；它不在了会自动回落系统默认并提示（不会静默换掉）
+              默认跟随系统。指定后所有网页入口都用它打开；搜索时也会匹配这个浏览器的书签
+              （只在本机读取、不上报，仅支持 Chrome 系浏览器）；它不在了会自动回落系统默认并提示（不会静默换掉）
             </p>
             <div className="flex items-center gap-2">
               <select

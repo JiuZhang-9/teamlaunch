@@ -19,6 +19,11 @@ import {
   type RecentRecord,
 } from '../../shared/recent.ts';
 import { CAPACITY } from '../../shared/schema/common.ts';
+import {
+  bookmarkEntryOf,
+  rankBookmarks,
+  type BookmarkSearchItem,
+} from '../../shared/bookmark-match.ts';
 import type { Entry } from '../../shared/schema/entry.ts';
 import type { Group } from '../../shared/schema/group.ts';
 import type { ProgramIndexSnapshot } from '../../shared/schema/programs.ts';
@@ -26,12 +31,21 @@ import { defaultWebName } from '../../shared/web-name.ts';
 import type { IdentifyResult } from '../bridge/types.ts';
 
 /** 行的种类（默认 result）。 */
-export type PaletteHitKind = 'result' | 'system' | 'clip-new' | 'clip-existing' | 'favorite' | 'recent' | 'chain';
+export type PaletteHitKind =
+  | 'result'
+  | 'system'
+  | 'clip-new'
+  | 'clip-existing'
+  | 'favorite'
+  | 'recent'
+  | 'chain'
+  /** 浏览器书签命中（1.12.0）：不是入口，打开后按普通网页处理。 */
+  | 'bookmark';
 
 export interface PaletteHit {
   entry: Entry;
   subtitle: string;
-  source: '团队' | '本机' | '程序';
+  source: '团队' | '本机' | '程序' | '书签';
   kind?: PaletteHitKind;
   /** 入口结果所属分组（主窗口副标题用；程序/剪贴板新条目没有）。 */
   groupName?: string;
@@ -73,6 +87,8 @@ export const CLIP_MAX = 4096;
 /** 主窗口内容区更宽：入口结果与程序结果都可以多显示一些。 */
 export const MAX_WINDOW_ROWS = 20;
 export const MAX_WINDOW_PROGRAM_ROWS = 10;
+/** 书签命中最多显示几条：书签是"按名找"，再多就不是目标了。 */
+export const MAX_BOOKMARK_ROWS = 8;
 
 /** 识别结果 → 比对探针（判断"清单里是不是已经有这一条"）。 */
 function probeOf(id: Identified): EntryProbe {
@@ -166,6 +182,8 @@ export interface BuildHitsInput {
   programHits: PaletteHit[];
   /** 本机已存的连锁（1.9.0 连锁可收藏）：收藏行、最近打开的连锁、按名搜索都从这里出。 */
   chains?: PaletteChainRef[];
+  /** 已关联浏览器的书签索引（1.12.0）：只参与非空查询，空查询不铺列表。 */
+  bookmarks?: readonly BookmarkSearchItem[];
   /** entries=入口搜索（默认）；programs=Ctrl+Alt+F 的程序专用范围。 */
   scope?: 'entries' | 'programs';
   /** 入口结果最多显示几条。 */
@@ -459,7 +477,25 @@ export function buildHits(input: BuildHitsInput): PaletteHit[] {
       chainSteps: x.c.steps,
     }));
 
-  return [...clipRows, ...rows, ...chainHits, ...programsToShow];
+  /* 浏览器书签按名匹配（1.12.0）：与已显示的网页入口按网址去重——
+     同一个站既在清单里又在书签里时，只显示入口那一条，不然用户会看到两行一样的东西。 */
+  const shownUrls = new Set<string>();
+  for (const r of rows) {
+    if (r.entry.type === 'web') shownUrls.add(r.entry.url.trim());
+  }
+  if (clip !== null && clip.draft.type === 'web') shownUrls.add(clip.draft.url.trim());
+  const bookmarkHits: PaletteHit[] = rankBookmarks(input.bookmarks ?? [], q, MAX_BOOKMARK_ROWS)
+    .filter(({ item }) => !shownUrls.has(item.url.trim()))
+    .map(({ item }) => ({
+      entry: bookmarkEntryOf(item),
+      subtitle: `书签 · ${item.browser} · ${defaultWebName(item.url) ?? item.url}`,
+      source: '书签' as const,
+      kind: 'bookmark' as const,
+    }));
+
+  /* 顺序（1.12.2 用户反馈）：程序必须排在书签之前——输入关键词后第一眼该看到的是
+     "本机装了哪个程序"，而不是浏览器里收藏过的网页。入口与连锁仍是用户自己的清单，排最前。 */
+  return [...clipRows, ...rows, ...chainHits, ...programsToShow, ...bookmarkHits];
 }
 
 /** 空查询的快速打开：收藏 + 最近打开（没有最近记录时回退当前范围前几条）。 */

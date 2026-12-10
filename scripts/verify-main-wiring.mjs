@@ -147,6 +147,28 @@ try {
       `preload=${exposed ? 'ok' : '缺'}，settings=${settingsReRead ? 'ok' : '缺'}，personal=${personalReRead ? 'ok' : '缺'}，edit=${editRoleReRead ? 'ok' : '缺'}`,
     );
   }
+  /* R26（2026-12-09）：任务栏图标。用户实测 1.12.0 的任务栏按钮是一张白色"未知应用"占位图——
+     无边框 Electron 窗口没有显式 icon 时，Windows 不保证回落到 exe 内嵌图标；同时进程没有
+     AppUserModelID，任务栏无法与 NSIS 快捷方式对上。源码级钉住三件事：窗口显式 icon、
+     进程 AUMID 与 appId 一致、icon.ico 随包分发。防的是打包配置/窗口参数被改回去。 */
+  {
+    const { readFileSync } = await import('node:fs');
+    const windowManager = readFileSync('src/main/windowManager.ts', 'utf8');
+    const mainIndex = readFileSync('src/main/index.ts', 'utf8');
+    const builder = readFileSync('electron-builder.yml', 'utf8');
+    const autoLaunch = readFileSync('src/main/autoLaunch.ts', 'utf8');
+    const windowIcon = windowManager.includes("path.join(process.resourcesPath, 'icon.ico')");
+    const aumid = mainIndex.includes("app.setAppUserModelId('com.teamlaunch.app')");
+    const bundled = /from:\s*build\/icon\.ico[\s\S]*?to:\s*icon\.ico/.test(builder);
+    check(
+      'R26 任务栏图标：窗口显式 icon + AUMID 与 appId 一致 + icon.ico 随包',
+      windowIcon && aumid && bundled,
+      `window=${windowIcon ? 'ok' : '缺'}，aumid=${aumid ? 'ok' : '缺'}，bundle=${bundled ? 'ok' : '缺'}`,
+    );
+    /* 同批测试卫生：QA 档案的 exe 常在 %TEMP%，绝不能把真实登录项指过去。 */
+    const testProfileGuarded = /TL_PROFILE[\s\S]{0,120}profile !== 'default'[\s\S]{0,40}return/.test(autoLaunch);
+    check('R27 测试档案不改写真实开机自启', testProfileGuarded, testProfileGuarded ? 'ok' : '缺 TL_PROFILE 守卫');
+  }
 } finally {
   await rm(root, { recursive: true, force: true });
 }

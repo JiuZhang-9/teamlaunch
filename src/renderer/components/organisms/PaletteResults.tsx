@@ -3,16 +3,16 @@
  *
  * 渲染规则与快捷窗口完全一致：
  *   剪贴板置顶行 → 收藏行（图标格）→ 最近打开行（图标格）→ 入口结果 → 本机程序。
- * 主窗口只是把它放进内容区，并关掉右键收藏与 Alt 序号（C4 不做）。
+ * 主窗口只是把它放进内容区：右键菜单两处共用，Alt 序号只在快捷窗口显示。
  */
-import { AppWindow, Globe, LayoutGrid, Plus, RotateCcwClock, Search, Star, X, Zap } from 'lucide-react';
+import { AppWindow, Bookmark, Globe, LayoutGrid, Plus, RotateCcwClock, Search, Star, Zap } from 'lucide-react';
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Button } from '../atoms/Button.tsx';
 import { Glyph, IconFrame, Monogram } from '../atoms/Icon.tsx';
 import { Switch } from '../atoms/Switch.tsx';
 import { SourceTag } from '../atoms/Tag.tsx';
 import { EmptyBlock } from '../molecules/EmptyBlock.tsx';
-import { ContextMenu } from '../molecules/ContextMenu.tsx';
+import { ContextMenu, type ContextMenuItem } from '../molecules/ContextMenu.tsx';
 import { ResultRow } from '../molecules/ResultRow.tsx';
 import { firstLetterOf, TYPE_META } from '../../lib/entry.ts';
 import { identityTone } from '../../../shared/identity.ts';
@@ -28,7 +28,11 @@ export interface PaletteResultsProps {
   onOpen(hit: PaletteHit): void;
   /** 剪贴板新内容 / 本机程序行的「加为入口」。 */
   onAddToPersonal(hit: PaletteHit): void;
-  /** 收藏 / 取消收藏；主窗口不传（C4 不做右键，但快捷窗口图标格右上角有叉）。 */
+  /** 最近打开里未加入入口的项 → 个人入口（右键「添加到入口（固定到快捷栏）」）。 */
+  onAddRecentEntry?(hit: PaletteHit): void;
+  /** 最近打开里未加入入口的项 → 加为入口并收藏（右键「添加收藏」）。 */
+  onFavoriteRecent?(hit: PaletteHit): void;
+  /** 收藏 / 取消收藏；两处搜索结果共用（1.12.2 起主窗口也开放右键菜单）。 */
   onToggleFavorite?(entryId: string): void;
   /** 该入口当前是否已收藏：右键菜单要据此显示「收藏」还是「取消收藏」。 */
   isFavorite?(entryId: string): boolean;
@@ -37,7 +41,7 @@ export interface PaletteResultsProps {
   /** 最近打开是否包含未加入入口的程序/文件夹/网页/连锁（与设置同一份）。 */
   recentIncludeUnlisted?: boolean;
   onToggleRecentIncludeUnlisted?(next: boolean): void;
-  /** 右键收藏/取消收藏：主窗口 C4 不做，传 false。 */
+  /** 右键菜单开关：快捷窗口与主窗口搜索都开。 */
   enableFavoriteMenu?: boolean;
   /** 行尾 Alt+序号：只有快捷窗口支持 Alt+1..9，主窗口不显示。 */
   showAltHints?: boolean;
@@ -84,6 +88,8 @@ export function PaletteResults({
   iconFor,
   onOpen,
   onAddToPersonal,
+  onAddRecentEntry,
+  onFavoriteRecent,
   onToggleFavorite,
   isFavorite,
   recentCount = 0,
@@ -169,6 +175,8 @@ export function PaletteResults({
   const favoriteHits = hits.filter((h) => h.kind === 'favorite' || h.kind === 'chain');
   const recentHits = hits.filter((h) => h.kind === 'recent');
   const systemHits = hits.filter((h) => h.kind === 'system');
+  /** 浏览器书签命中（1.12.0）：单独一段列表，不混在入口结果里。 */
+  const bookmarkHits = hits.filter((h) => h.kind === 'bookmark');
   /* 方格模式：收藏 / 最近各只显示一行，条数 = 容器实测列数（1.10.0）。
      数据层已给足 30 条，这里按真实宽度截断；快捷窗口保持固定 7 列不截。 */
   const shownFavoriteHits = tileSquare ? favoriteHits.slice(0, columns) : favoriteHits;
@@ -244,10 +252,48 @@ export function PaletteResults({
   const hitIndex = (hit: PaletteHit): number => hits.indexOf(hit);
   const programScope = scope === 'programs';
 
-  /** 右键菜单：收藏 / 取消收藏。剪贴板新内容与本机程序没有真实入口 id，不提供收藏。 */
+  /** 该条结果有没有可用的右键动作（书签/程序/剪贴板新内容没有可解析的真实入口 id）。 */
+  const hasMenuAction = (hit: PaletteHit): boolean => {
+    if (hit.kind === 'clip-new' || hit.kind === 'system' || hit.kind === 'bookmark') return false;
+    if (hit.kind === 'recent' && hit.unlisted) {
+      return onAddRecentEntry !== undefined || onFavoriteRecent !== undefined;
+    }
+    return onToggleFavorite !== undefined;
+  };
+
+  /** 右键菜单项（1.12.2）：最近打开里未加入入口的项提供"添加到入口 / 添加收藏"，
+      其余真实入口（含连锁）提供"添加收藏 / 取消收藏"。 */
+  const menuItemsFor = (hit: PaletteHit): ContextMenuItem[] => {
+    if (hit.kind === 'recent' && hit.unlisted) {
+      const items: ContextMenuItem[] = [];
+      if (onAddRecentEntry !== undefined) {
+        items.push({
+          id: 'add-recent-entry',
+          label: '添加到入口（固定到快捷栏）',
+          icon: Plus,
+          onSelect: () => onAddRecentEntry(hit),
+        });
+      }
+      if (onFavoriteRecent !== undefined) {
+        items.push({ id: 'favorite-recent', label: '添加收藏', icon: Star, onSelect: () => onFavoriteRecent(hit) });
+      }
+      return items;
+    }
+    if (onToggleFavorite === undefined) return [];
+    const favorited = isFavorite?.(hit.entry.id) ?? hit.kind === 'favorite';
+    return [
+      {
+        id: favorited ? 'unfavorite' : 'favorite',
+        label: favorited ? '取消收藏' : '添加收藏',
+        icon: Star,
+        onSelect: () => onToggleFavorite(hit.entry.id),
+      },
+    ];
+  };
+
+  /** 右键菜单：只在有动作可做时打开，避免"弹出来却点不动"。 */
   const openMenu = (e: MouseEvent, hit: PaletteHit): void => {
-    if (!enableFavoriteMenu || !onToggleFavorite) return;
-    if (hit.kind === 'clip-new' || hit.kind === 'system') return;
+    if (!enableFavoriteMenu || !hasMenuAction(hit)) return;
     e.preventDefault();
     onSelectIndex(hitIndex(hit));
     setMenu({ x: e.clientX, y: e.clientY, hit });
@@ -275,7 +321,7 @@ export function PaletteResults({
   const renderTile = (
     hit: PaletteHit,
     favorited: boolean,
-    opts?: { index: number; listLength: number },
+    opts?: { index: number; listLength: number; slot: 'favorite' | 'recent' | 'result' },
   ) => {
     const i = hitIndex(hit);
     const selected = i === selectedIndex;
@@ -289,6 +335,16 @@ export function PaletteResults({
     const draggable = opts !== undefined && favorited && onReorderFavorites !== undefined;
     const dragIndex = opts?.index ?? -1;
     const dragging = dragId === hit.entry.id;
+    /* 最近打开项右上角的「收藏」星标（1.12.0，用户要求与快捷窗口同 UI）。
+       未加入入口的临时项没有真实入口 id，收藏了主页也解析不到——不显示按钮，
+       避免"点了没反应"。 */
+    const canFavorite = opts?.slot === 'recent' && !favorited && !hit.unlisted && onToggleFavorite !== undefined;
+    const canUnfavorite = favorited && onToggleFavorite !== undefined;
+    const menuHint = !enableFavoriteMenu || !hasMenuAction(hit)
+      ? ''
+      : hit.kind === 'recent' && hit.unlisted
+        ? '\n右键：添加到入口 / 添加收藏'
+        : `\n右键：${favorited ? '取消收藏' : '添加收藏'}`;
     return (
       <div
         key={hit.entry.id}
@@ -298,7 +354,7 @@ export function PaletteResults({
         tabIndex={-1}
         aria-current={selected ? 'true' : undefined}
         aria-label={`${hit.entry.name}（${isChainHit(hit) ? `连锁 · ${hit.chainSteps} 步` : hit.source}）`}
-        title={`${hit.entry.name}\n${hit.subtitle}${enableFavoriteMenu && !isChainHit(hit) ? `\n右键：${favorited ? '取消收藏' : '收藏'}` : ''}${draggable ? '\n拖动：调整收藏顺序' : ''}`}
+        title={`${hit.entry.name}\n${hit.subtitle}${menuHint}${draggable ? '\n拖动：调整收藏顺序' : ''}`}
         onPointerDown={(e: ReactPointerEvent<HTMLDivElement>) => {
           if (!draggable || e.button !== 0) return;
           dragInfo.current = {
@@ -390,8 +446,9 @@ export function PaletteResults({
         <span className="t-2xs line-clamp-2 w-full text-center leading-tight text-[var(--fg-2)]">
           {hit.entry.name}
         </span>
-        {/* 收藏项右上角的「取消收藏」按钮：常驻可见，不必再右键一次才知道怎么取消。 */}
-        {favorited && onToggleFavorite && (
+        {/* 收藏项右上角的「取消收藏」：五角星实心 = 已收藏；点一下取消（1.12.2 用户要求，
+            与"未收藏"的空心星同一套视觉语言，不再用叉号）。 */}
+        {canUnfavorite && (
           <button
             type="button"
             aria-label={`取消收藏 ${hit.entry.name}`}
@@ -401,18 +458,36 @@ export function PaletteResults({
               onToggleFavorite(hit.entry.id);
             }}
             onContextMenu={(e) => e.stopPropagation()}
-            className="absolute right-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-[var(--radius-sm)] text-[var(--meta)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--fg)]"
+            className="absolute right-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-[var(--radius-sm)] text-[var(--accent-text)] hover:bg-[var(--bg-surface-hover)]"
           >
-            <X size={12} strokeWidth={2.5} aria-hidden />
+            <Star size={12} strokeWidth={2} fill="currentColor" aria-hidden />
+          </button>
+        )}
+        {canFavorite && (
+          <button
+            type="button"
+            aria-label={`收藏 ${hit.entry.name}`}
+            title="添加收藏"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFavorite(hit.entry.id);
+            }}
+            onContextMenu={(e) => e.stopPropagation()}
+            className="absolute right-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-[var(--radius-sm)] text-[var(--meta)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--accent-text)]"
+          >
+            <Star size={12} strokeWidth={2} aria-hidden />
           </button>
         )}
       </div>
     );
   };
 
-  const tileGrid = (list: PaletteHit[], favorited: boolean) => (
+  const tileGrid = (
+    list: PaletteHit[],
+    slot: 'favorite' | 'recent' | 'result',
+  ) => (
     <div
-      ref={favorited ? favoriteGridRef : undefined}
+      ref={slot === 'favorite' ? favoriteGridRef : undefined}
       className={['grid gap-1.5 px-2 pb-1.5 pt-1', tileColumns === 7 ? 'grid-cols-7' : 'grid-cols-6'].join(' ')}
       style={{
         gap: tileGap,
@@ -420,7 +495,9 @@ export function PaletteResults({
         gridTemplateColumns: tileSquare ? `repeat(auto-fill, ${tileHeight}px)` : undefined,
       }}
     >
-      {list.map((hit, index) => renderTile(hit, favorited, { index, listLength: list.length }))}
+      {list.map((hit, index) =>
+        renderTile(hit, slot === 'favorite', { index, listLength: list.length, slot }),
+      )}
     </div>
   );
 
@@ -565,7 +642,7 @@ export function PaletteResults({
             {emptyQuery && favoriteHits.length > 0 && (
               <>
                 {sectionLabel('收藏', Star)}
-                {tileGrid(shownFavoriteHits, true)}
+                {tileGrid(shownFavoriteHits, 'favorite')}
               </>
             )}
 
@@ -588,7 +665,7 @@ export function PaletteResults({
                   )}
                 </div>
                 {recentHits.length > 0
-                  ? tileGrid(shownRecentHits, false)
+                  ? tileGrid(shownRecentHits, 'recent')
                   : (
                     <div className="mx-3 mb-1 rounded-[var(--radius-md)] border border-dashed border-[var(--border-default)] px-3 py-2 t-2xs leading-relaxed text-[var(--meta)]">
                       {recentIncludeUnlisted
@@ -603,15 +680,17 @@ export function PaletteResults({
               ? resultHits.length > 0
                 ? /* 空查询的回退结果（没有最近记录时）：仍是图标格，不贴标签——
                      标签不能说谎，它们只是清单前几条。 */
-                  tileGrid(resultHits, false)
+                  tileGrid(resultHits, 'result')
                 : null
-              : /* 搜索结果：入口沿用"前 6 条图标格 + 其余列表"，本机程序单独一段列表。 */
-                (resultHits.length > 0 || systemHits.length > 0) && (
+              : /* 搜索结果：入口沿用"前 6 条图标格 + 其余列表"；本机程序在书签之前
+                   （1.12.2：输入关键词第一眼该看到程序，而不是浏览器书签）。 */
+                (resultHits.length > 0 || bookmarkHits.length > 0 || systemHits.length > 0) && (
                   <>
                     {resultHits.length > 0 && (
                       <>
-                        {systemHits.length > 0 && sectionLabel('入口', LayoutGrid)}
-                        {tileGrid(resultHits.slice(0, 6), false)}
+                        {(bookmarkHits.length > 0 || systemHits.length > 0) &&
+                          sectionLabel('入口', LayoutGrid)}
+                        {tileGrid(resultHits.slice(0, 6), 'result')}
                         {resultHits.slice(6).map(renderResultRow)}
                       </>
                     )}
@@ -619,6 +698,12 @@ export function PaletteResults({
                       <>
                         {sectionLabel('本机程序', AppWindow)}
                         {systemHits.map(renderResultRow)}
+                      </>
+                    )}
+                    {bookmarkHits.length > 0 && (
+                      <>
+                        {sectionLabel('浏览器书签', Bookmark)}
+                        {bookmarkHits.map(renderResultRow)}
                       </>
                     )}
                   </>
@@ -649,18 +734,12 @@ export function PaletteResults({
         )}
       </div>
 
-      {menu !== null && onToggleFavorite && (
-        <ContextMenu
-          x={menu.x}
-          y={menu.y}
-          items={
-            (isFavorite?.(menu.hit.entry.id) ?? menu.hit.kind === 'favorite')
-              ? [{ id: 'unfavorite', label: '取消收藏', onSelect: () => onToggleFavorite(menu.hit.entry.id) }]
-              : [{ id: 'favorite', label: '收藏', onSelect: () => onToggleFavorite(menu.hit.entry.id) }]
-          }
-          onClose={() => setMenu(null)}
-        />
-      )}
+      {menu !== null && (() => {
+        const items = menuItemsFor(menu.hit);
+        return items.length > 0 ? (
+          <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />
+        ) : null;
+      })()}
     </>
   );
 }

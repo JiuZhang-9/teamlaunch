@@ -22,7 +22,8 @@ interface FavoriteCtx {
   /** 显示顺序（唯一口径，1.10.0）：主页、快捷窗口 / 主窗口搜索的收藏行直接用它。 */
   favoriteIds: string[];
   isFavorite(entryId: string): boolean;
-  toggleFavorite(entryId: string): Promise<void>;
+  /** 切换收藏；返回是否真正写入成功（调用方需要据此如实提示"加为入口成功但收藏失败"）。 */
+  toggleFavorite(entryId: string): Promise<boolean>;
   /**
    * 批量设为收藏 / 取消收藏（多选菜单）。
    * 语义是"一次设定成同一个状态"，不是逐项 toggle——逐项 toggle 会让整批的结果不可预期。
@@ -92,11 +93,13 @@ export function FavoriteProvider({
   }, [migrateLegacyPinned, push]);
 
   const toggleFavorite = useCallback(
-    async (entryId: string) => {
+    async (entryId: string): Promise<boolean> => {
       try {
         setFavorites(normalizeFavorites(await api.favorites.toggle(entryId)));
+        return true;
       } catch {
         push({ title: '没能更新收藏，请稍后再试', tone: 'danger' });
+        return false;
       }
     },
     [push],

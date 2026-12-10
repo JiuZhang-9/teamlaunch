@@ -12,9 +12,11 @@ import type { Entry } from '../../shared/schema/entry.ts';
 import type { ProgramIndexSnapshot } from '../../shared/schema/programs.ts';
 import type { GlobalHotkeyKind } from '../../shared/app-hotkeys.ts';
 import type { FavoriteItem } from '../../shared/favorites.ts';
+import type { BookmarkSearchSnapshot } from '../../shared/bookmark-match.ts';
 
 export type { FavoriteItem } from '../../shared/favorites.ts';
 export type { ProgramIndexSnapshot, ProgramItem } from '../../shared/schema/programs.ts';
+export type { BookmarkSearchItem, BookmarkSearchSnapshot } from '../../shared/bookmark-match.ts';
 
 /* ------------------------------------------------------------------ *
  * 同步：8 态 + offlineReason + hasCache（架构 v1.4 T3.6 / T3.6.1）
@@ -427,6 +429,11 @@ export interface TeamLaunchApi {
   bookmarks: {
     browsers(): Promise<BookmarkBrowser[]>;
     scan(browserId: string): Promise<BookmarkSource[]>;
+    /**
+     * 搜索书签（2026-12-04，1.12.0）：按「设置·通用·打开网页的浏览器」读取它的书签；
+     * 未指定时用系统默认浏览器。只在搜索态打开时调用；只读、只进本机、不进同步/上报。
+     */
+    searchIndex(): Promise<BookmarkSearchSnapshot>;
   };
 
   /** 设置·关于页：随包分发的内容（目前只有更新日志）。读不到返回 null，界面如实说明。 */

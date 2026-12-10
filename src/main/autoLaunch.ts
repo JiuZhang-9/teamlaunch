@@ -12,6 +12,10 @@ const AUTOSTART_FLAG = '--autostart';
 /** 按设置登记 / 注销登录项；开发态不写系统启动项（否则会把 electron.exe 挂进登录项）。 */
 export function applyAutoLaunch(enabled: boolean): void {
   if (!app.isPackaged) return;
+  /* 测试档案（TL_PROFILE=qa…）不写真实登录项：QA/自验实例的 exe 往往在 %TEMP%，
+     写进去会把用户的开机自启指到一个随时会被清理的路径（2026-12-09 实测踩到）。 */
+  const profile = process.env.TL_PROFILE?.trim();
+  if (profile !== undefined && profile.length > 0 && profile !== 'default') return;
   app.setLoginItemSettings({ openAtLogin: enabled, args: enabled ? [AUTOSTART_FLAG] : [] });
 }
 

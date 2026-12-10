@@ -13,6 +13,7 @@ import { resolveAppCandidates, saveOverride } from './appResolver.ts';
 import { fetchPageTitle } from './pageTitle.ts';
 import { faviconForUrl } from './favicon.ts';
 import { listBookmarkBrowsers, scanBookmarks } from './bookmarks.ts';
+import { getBookmarkSearchSnapshot } from './bookmarkSearch.ts';
 import { applyLayout, captureLayout, clearLayout, layoutCount } from './windowLayout.ts';
 import { recordEntryOpen, recordFeature, type UsageFeature } from './usageStats.ts';
 import { checkForUpdatesNow, getUpdateStatus, installDownloadedUpdate } from './updater.ts';
@@ -314,6 +315,9 @@ export function registerIpc(deps: IpcDeps): void {
      绝不进入同步/上报链路（见 main/bookmarks.ts）。 */
   ipcMain.handle('tl:bookmarks-browsers', () => listBookmarkBrowsers());
   ipcMain.handle('tl:bookmarks-scan', (_e, browserId: unknown) => scanBookmarks(browserId));
+  /* 搜索书签（2026-12-04，1.12.0）：按「设置·通用·打开网页的浏览器」读取它自己的书签；
+     未指定时用系统默认浏览器。只在渲染层进入搜索态时调用——按需读取、只进本机。 */
+  ipcMain.handle('tl:bookmarks-search-index', () => getBookmarkSearchSnapshot());
 
   // 更新日志（2026-10-17 批 5）：读随包的 CHANGELOG.md 交给设置·关于页渲染。
   // 打包版在 resources/CHANGELOG.md（extraResources），开发态读仓库根目录；读不到就返回 null，

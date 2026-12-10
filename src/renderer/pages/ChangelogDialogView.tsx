@@ -36,6 +36,7 @@ export function ChangelogDialogView({ onClose }: { onClose(): void }) {
       title="更新日志"
       width="xwide"
       onClose={onClose}
+      closeOnBackdrop
       footer={
         <>
           <Button tone="ghost" size="lg" onClick={onClose}>

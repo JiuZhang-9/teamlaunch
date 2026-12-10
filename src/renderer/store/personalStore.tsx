@@ -83,6 +83,11 @@ interface PersonalCtx {
    */
   addEntryObject(entry: Entry, groupId: string | null): Promise<{ ok: boolean; reason?: string }>;
   /**
+   * 最近打开里的未加入项 → 个人入口（1.12.2 右键「添加到入口 / 添加收藏」）。
+   * 入口名/目标沿用最近记录，落到第一个分组并返回新 id；主窗口与快捷窗口共用。
+   */
+  addRecentEntry(entry: Entry): Promise<{ ok: boolean; id?: string; reason?: string }>;
+  /**
    * 整条替换（卡片「重编辑」）：按 id 原位替换；groupId 非空且不同于当前组时，
    * 迁移到目标组末尾。不是新增，不触发容量闸。
    */
@@ -382,9 +387,36 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     [config, commit],
   );
 
+  /**
+   * 最近打开里的未加入项 → 个人入口（1.12.2）。
+   * 右键「添加到入口（固定到快捷栏）」与「添加收藏」共用：直接落盘（不弹编辑器），
+   * 返回新入口 id 供调用方继续收藏；容量闸与 addEntryObject 同一套。
+   */
+  const addRecentEntry = useCallback(
+    async (entry: Entry): Promise<{ ok: boolean; id?: string; reason?: string }> => {
+      const total = config.groups.reduce((n, g) => n + g.entries.length, 0);
+      if (total >= CAPACITY.MAX_ENTRIES) {
+        return { ok: false, reason: entryLimitCopy({ entries: total, groups: config.groups.length }) };
+      }
+      const groups = clone(config).groups;
+      let group = groups[0];
+      if (!group) {
+        if (groups.length >= CAPACITY.MAX_GROUPS) {
+          return { ok: false, reason: groupLimitCopy({ entries: total, groups: groups.length }) };
+        }
+        group = { id: `g-${newId()}`, name: DEFAULT_GROUP, sort: 0, entries: [] };
+        groups.push(group);
+      }
+      const id = newId();
+      group.entries.push({ ...entry, id, sort: group.entries.length, updatedAt: new Date().toISOString() });
+      await commit({ ...config, groups });
+      return { ok: true, id };
+    },
+    [config, commit],
+  );
+
   /** 整条替换（卡片「重编辑」的落盘口）：原 id 原位替换，选了别的组就迁过去（追加到组尾）。 */
-  const updateEntryObject = useCallback(
-    async (entry: Entry, groupId: string | null): Promise<{ ok: boolean; reason?: string }> => {
+  const updateEntryObject = useCallback(    async (entry: Entry, groupId: string | null): Promise<{ ok: boolean; reason?: string }> => {
       const groups = clone(config).groups;
       let replaced = false;
       for (const g of groups) {
@@ -574,6 +606,7 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
       addEntry,
       addEntries,
       addEntryObject,
+      addRecentEntry,
       updateEntryObject,
       addGroup,
       renameGroup,
@@ -590,7 +623,7 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
       beginImport,
       resolveImport,
     }),
-    [config, usage, removeEntry, removeEntries, renameEntry, moveEntry, addCopy, addCopies, addEntry, addEntries, addEntryObject, updateEntryObject, addGroup, renameGroup, moveGroup, removeGroup, removeGroups, moveEntryToGroup, moveEntriesToGroup, sortGroupsByName, sortEntriesInGroup, beginImport, resolveImport],
+    [config, usage, removeEntry, removeEntries, renameEntry, moveEntry, addCopy, addCopies, addEntry, addEntries, addEntryObject, addRecentEntry, updateEntryObject, addGroup, renameGroup, moveGroup, removeGroup, removeGroups, moveEntryToGroup, moveEntriesToGroup, sortGroupsByName, sortEntriesInGroup, beginImport, resolveImport],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

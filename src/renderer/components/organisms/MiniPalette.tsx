@@ -31,10 +31,14 @@ export interface MiniPaletteProps {
   /** Ctrl+回车（非剪贴板行）＝进入主窗口；面板窗口由调用方收起。 */
   onEnterMain(): void;
   onClose(): void;
-  /** 收藏 / 取消收藏（右键菜单与收藏格右上角的叉）。 */
+  /** 收藏 / 取消收藏（右键菜单与收藏格右上角的五角星）。 */
   onToggleFavorite(entryId: string): void;
   /** 该入口当前是否已收藏：右键菜单据此显示收藏 / 取消收藏。 */
   isFavorite(entryId: string): boolean;
+  /** 最近打开里未加入入口的项 → 个人入口（右键「添加到入口（固定到快捷栏）」）。 */
+  onAddRecentEntry?(hit: PaletteHit): void;
+  /** 最近打开里未加入入口的项 → 加为入口并收藏（右键「添加收藏」）。 */
+  onFavoriteRecent?(hit: PaletteHit): void;
   /** 最近打开记录总数（含被开关隐藏的直接项），用于保留标题行与"已隐藏"提示。 */
   recentCount?: number;
   /** 最近打开是否包含未加入入口的程序/文件夹/网页/连锁。 */
@@ -59,6 +63,7 @@ export interface MiniPaletteProps {
 export function MiniPalette(props: MiniPaletteProps) {
   const {
     open, query, onQueryChange, hits, selectedIndex, onSelectIndex, iconFor, onOpen, onAddToPersonal, onEnterMain, onClose, onToggleFavorite, isFavorite,
+    onAddRecentEntry, onFavoriteRecent,
     recentCount = 0, recentIncludeUnlisted = true, onToggleRecentIncludeUnlisted,
     teamUnavailable, docked = false, scope = 'entries', programScanning = false, programError = null, webSearch,
   } = props;
@@ -215,6 +220,8 @@ export function MiniPalette(props: MiniPaletteProps) {
           onAddToPersonal={onAddToPersonal}
           onToggleFavorite={onToggleFavorite}
           isFavorite={isFavorite}
+          onAddRecentEntry={onAddRecentEntry}
+          onFavoriteRecent={onFavoriteRecent}
           recentCount={recentCount}
           recentIncludeUnlisted={recentIncludeUnlisted}
           onToggleRecentIncludeUnlisted={onToggleRecentIncludeUnlisted}

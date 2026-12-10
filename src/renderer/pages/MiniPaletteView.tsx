@@ -26,8 +26,10 @@ import {
   buildProgramHits,
   readClipboardCandidate,
   type ClipboardCandidate,
+  type PaletteHit,
 } from '../lib/palette-source.ts';
 import { usePrograms } from '../lib/programs.ts';
+import { useBookmarkSearch } from '../lib/bookmarkSearch.ts';
 import { recordDirectOpen, useRecentOpens } from '../lib/recentOpens.ts';
 import { useChains } from '../store/chainStore.tsx';
 import { useSettings } from '../store/settingsStore.tsx';
@@ -53,11 +55,13 @@ export function MiniPaletteView({
   scope?: 'entries' | 'programs';
 }) {
   const { snapshot } = useSync();
-  const { config: personal } = usePersonal();
+  const { config: personal, addRecentEntry } = usePersonal();
   const { openEntry, quickAddFromText, runSavedChain } = useWorkbench();
   const { push } = useToasts();
   const { chains, resolve: resolveChain } = useChains();
   const programs = usePrograms();
+  /** 搜索书签（1.12.0）：面板打开且不是程序专用范围时按需读一次。 */
+  const bookmarkIndex = useBookmarkSearch(open && scope !== 'programs');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
   /** 剪贴板候选：唤起时识别一次；「已是清单里的一条」在渲染时按当前清单判定。
@@ -145,10 +149,11 @@ export function MiniPaletteView({
         recentIncludeUnlisted: settings.recentIncludeUnlisted,
         programHits,
         chains: chains.map((c) => ({ id: c.id, name: c.name, steps: c.entryIds.length })),
+        bookmarks: bookmarkIndex.items,
         scope,
         sectionMax: PALETTE_SECTION_MAX,
       }),
-    [candidates, clip, debounced, favoriteIds, recent, settings.recentIncludeUnlisted, programHits, scope, chains],
+    [candidates, clip, debounced, favoriteIds, recent, settings.recentIncludeUnlisted, programHits, scope, chains, bookmarkIndex.items],
   );
 
   /* 图标只为**当前可见的命中**取（面板窗口常驻预热：关着时不取、也不为整份清单预取——
@@ -180,6 +185,52 @@ export function MiniPaletteView({
     setSelected(searching && clip ? 1 : 0);
   }, [debounced, clip]);
 
+  /* 最近打开右键（1.12.2）：未加入入口的项直接落成个人入口，或加为入口后收藏。
+     与主窗口搜索共用同一套 store 动作与提示文案。 */
+  const handleAddRecentEntry = useCallback(
+    (hit: PaletteHit) => {
+      if (!hit.unlisted) return;
+      void (async () => {
+        try {
+          const res = await addRecentEntry(hit.entry);
+          if (!res.ok) {
+            push({ title: res.reason ?? `没能添加「${hit.entry.name}」到个人入口`, tone: 'warn' });
+            return;
+          }
+          push({ title: `已添加「${hit.entry.name}」到个人入口`, tone: 'success' });
+        } catch {
+          push({ title: '没能保存个人入口，请稍后再试', tone: 'danger' });
+        }
+      })();
+    },
+    [addRecentEntry, push],
+  );
+
+  const handleRecentFavorite = useCallback(
+    (hit: PaletteHit) => {
+      if (!hit.unlisted) return;
+      void (async () => {
+        try {
+          const res = await addRecentEntry(hit.entry);
+          if (!res.ok || res.id === undefined) {
+            push({ title: res.reason ?? `没能添加「${hit.entry.name}」到个人入口`, tone: 'warn' });
+            return;
+          }
+          const ok = await toggleFavorite(res.id);
+          push({
+            title: ok
+              ? `已添加「${hit.entry.name}」并收藏`
+              : `已添加「${hit.entry.name}」，但收藏没成功`,
+            tone: ok ? 'success' : 'warn',
+          });
+        } catch {
+          push({ title: '没能保存个人入口，请稍后再试', tone: 'danger' });
+        }
+      })();
+    },
+    [addRecentEntry, toggleFavorite, push],
+  );
+
   return (
     <MiniPalette
       open={open}
@@ -197,6 +248,8 @@ export function MiniPaletteView({
       webSearch={webSearchAvailable ? { query, engine: webSearchEngine?.engine, onRun: () => void runWebSearch() } : undefined}
       onToggleFavorite={(entryId) => void toggleFavorite(entryId)}
       isFavorite={isFavorite}
+      onAddRecentEntry={handleAddRecentEntry}
+      onFavoriteRecent={handleRecentFavorite}
       recentCount={recent.length}
       recentIncludeUnlisted={settings.recentIncludeUnlisted}
       onToggleRecentIncludeUnlisted={(next) => void patch({ recentIncludeUnlisted: next })}
@@ -204,6 +257,15 @@ export function MiniPaletteView({
       onOpen={(hit) => {
         // Enter 后立刻关闭面板，不等待打开结果
         onClose();
+        if (hit.kind === 'bookmark') {
+          /* 书签不是入口：按普通网页打开（仍走设置里的浏览器），不落库；
+             成功后按"直接打开的网页"记一条最近打开。失败如实说明。 */
+          void api.entries.openObject(hit.entry).then((r) => {
+            if (r.ok) recordDirectOpen(hit.entry, settings.recentIncludeUnlisted);
+            else push({ title: `没能打开书签「${hit.entry.name}」，请在浏览器里确认链接`, tone: 'danger', duration: 6000 });
+          });
+          return;
+        }
         if (hit.kind === 'chain' || hit.chainSteps !== undefined) {
           /* 收藏/最近打开里的连锁（1.9.0 / 2026-11-18）：与主页连锁同一启动器；
              面板已收起，启动照常进行。整条只记一条最近打开（runSavedChain 里做）。 */
