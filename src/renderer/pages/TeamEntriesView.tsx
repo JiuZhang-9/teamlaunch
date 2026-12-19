@@ -8,7 +8,7 @@
  *  - 有缓存但配置里 0 个入口 → 正常空状态，不是故障；
  *  - 没有缓存（OFFLINE_EMPTY / NEVER_SYNCED）→ 「暂时无法获取团队入口」+ 手动刷新 + 个人入口。
  */
-import { CloudOff, Copy, ExternalLink, LayoutGrid, ListChecks, ListMinus, ListPlus, MapPin, MessageSquareWarning, Play, Star, StarOff, X } from 'lucide-react';
+import { CloudOff, Copy, ExternalLink, FolderOpen, LayoutGrid, ListChecks, ListMinus, ListPlus, MapPin, MessageSquareWarning, Play, Star, StarOff, X } from 'lucide-react';
 import { api } from '../bridge/index.ts';
 import { Button } from '../components/atoms/Button.tsx';
 import { CardStatsBar } from '../components/molecules/CardStatsBar.tsx';
@@ -25,10 +25,11 @@ import { useToasts } from '../store/toastStore.tsx';
 import { useFavorites } from '../store/favoriteStore.tsx';
 import { useWorkbench } from '../store/workbenchStore.tsx';
 import type { Entry } from '../../shared/schema/entry.ts';
+import { canRevealEntry, REVEAL_ENTRY_LABEL } from '../../shared/entry-actions.ts';
 
 export function TeamEntriesView() {
   const { snapshot, refresh } = useSync();
-  const { runtime, openEntry, copyTarget, copyManyTargets, openFeedback, relocateEntry, selecting, selected, toggleSelected, addSelected, clearSelected, launchChain, setTab, openDialog, openEntryEditor, typeFilter } = useWorkbench();
+  const { runtime, openEntry, revealEntry, copyTarget, copyManyTargets, openFeedback, relocateEntry, selecting, selected, toggleSelected, addSelected, clearSelected, launchChain, setTab, openDialog, openEntryEditor, typeFilter } = useWorkbench();
   const edit = useEdit();
   const { settings } = useSettings();
   const { pendingIds } = useFeedback();
@@ -95,6 +96,10 @@ export function TeamEntriesView() {
       { id: 'open', label: '打开', icon: Play, onSelect: () => void openEntry(entry) },
       { id: 'copy', label: entry.type === 'web' ? '复制链接' : '复制路径', icon: Copy, onSelect: () => void copyTarget(entry) },
     ];
+    /* 打开文件目录（2026-12-19）：应用/文件夹可定位到资源管理器；网页没有目录可开。 */
+    if (canRevealEntry(entry)) {
+      items.push({ id: 'reveal', label: REVEAL_ENTRY_LABEL, icon: FolderOpen, onSelect: () => void revealEntry(entry) });
+    }
     if (entry.type === 'web') {
       items.push({
         id: 'browser',

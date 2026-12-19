@@ -56,7 +56,7 @@ export function MiniPaletteView({
 }) {
   const { snapshot } = useSync();
   const { config: personal, addRecentEntry } = usePersonal();
-  const { openEntry, quickAddFromText, runSavedChain } = useWorkbench();
+  const { openEntry, revealEntry, quickAddFromText, runSavedChain } = useWorkbench();
   const { push } = useToasts();
   const { chains, resolve: resolveChain } = useChains();
   const programs = usePrograms();
@@ -248,6 +248,7 @@ export function MiniPaletteView({
       webSearch={webSearchAvailable ? { query, engine: webSearchEngine?.engine, onRun: () => void runWebSearch() } : undefined}
       onToggleFavorite={(entryId) => void toggleFavorite(entryId)}
       isFavorite={isFavorite}
+      onReveal={(entry) => void revealEntry(entry)}
       onAddRecentEntry={handleAddRecentEntry}
       onFavoriteRecent={handleRecentFavorite}
       recentCount={recent.length}

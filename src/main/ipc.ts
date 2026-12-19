@@ -7,7 +7,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { extractIcon, openEntry, openUrl, type OpenTarget, type RelocateResult } from './opener.ts';
+import { extractIcon, openEntry, openUrl, revealEntryTarget, type OpenTarget, type RelocateResult, type RevealResult } from './opener.ts';
 import { resolveSearchEngine, resolveWebSearchUrl } from './defaultSearch.ts';
 import { resolveAppCandidates, saveOverride } from './appResolver.ts';
 import { fetchPageTitle } from './pageTitle.ts';
@@ -19,7 +19,7 @@ import { recordEntryOpen, recordFeature, type UsageFeature } from './usageStats.
 import { checkForUpdatesNow, getUpdateStatus, installDownloadedUpdate } from './updater.ts';
 import { syncService } from './syncBridge.ts';
 import { serverPort } from './serverPort.ts';
-import { hidePalette, showMainWindow, switchToMain, switchToPalette } from './windowManager.ts';
+import { dismissMainWindow, hidePalette, showMainWindow, switchToMain, switchToPalette } from './windowManager.ts';
 import { applyAutoLaunch } from './autoLaunch.ts';
 import { notifySystem } from './notify.ts';
 import { localStore } from './localStore.ts';
@@ -146,13 +146,17 @@ export interface IpcDeps {
 }
 
 export function registerIpc(deps: IpcDeps): void {
-  ipcMain.handle('tl:window', (_e, action: 'min' | 'max' | 'close') => {
+  ipcMain.handle('tl:window', (_e, action: 'min' | 'max' | 'close' | 'hide') => {
     const win = deps.getWindows()[0];
     if (!win) return;
     if (action === 'min') win.minimize();
     else if (action === 'max') {
       if (win.isMaximized()) win.unmaximize();
       else win.maximize();
+    } else if (action === 'hide') {
+      /* 主窗口搜索「打开后自动关闭窗口」（2026-12-19）：与快捷窗口一样只收起、不退出进程。
+         托盘开启时隐藏到托盘；托盘关闭时最小化（任务栏仍可找回）——沿用既有让位策略。 */
+      dismissMainWindow();
     } else {
       /* 走窗口原生 close，让「托盘开启 → 收进托盘 / 托盘关闭 → 退出」的策略只有一处
          （windowManager 的 close 处理）。标题栏 X、Ctrl+W、Alt+F4 因此完全同义。 */
@@ -416,10 +420,21 @@ export function registerIpc(deps: IpcDeps): void {
     return true;
   });
 
-  ipcMain.handle('tl:entries-reveal', async (_e, entryId: string) => {
-    const entry = await resolveEntry(entryId);
-    if (!entry || entry.type === 'web') return;
-    shell.showItemInFolder(entry.target);
+  /**
+   * 打开入口所在目录并选中文件（2026-12-19）：接受入口对象或 id。
+   * 对象路径与 openObject / icon 同一道闸（EntrySchema 校验）——最近打开里的
+   * 未加入入口项 id 是渲染层合成的，主进程按 id 反查不到，必须直传目标。
+   */
+  ipcMain.handle('tl:entries-reveal', async (_e, raw: unknown): Promise<RevealResult> => {
+    let entry: Entry | undefined;
+    if (typeof raw === 'string') {
+      entry = await resolveEntry(raw);
+    } else {
+      const gate = EntrySchema.safeParse(raw);
+      if (gate.success) entry = gate.data;
+    }
+    if (!entry) return { ok: false, reason: 'UNKNOWN' };
+    return revealEntryTarget(toOpenTarget(entry));
   });
 
   ipcMain.handle('tl:entries-open-external', (_e, url: string) => openUrl(url));

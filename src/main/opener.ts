@@ -38,6 +38,9 @@ export interface OpenTarget {
 
 export type RelocateResult = { ok: true } | { ok: false; reason: 'cancelled' | OpenFailure };
 
+/** 「打开文件目录」结果：只用 OpenFailure 里可判定的那几类，失败必须如实回报。 */
+export type RevealResult = { ok: true } | { ok: false; reason: OpenFailure };
+
 const HAS_TIMEOUT_MS = 3000;
 
 /** 存在性/权限探测。带超时，避免 UNC 下线路径把主线程拖死（K-05）。picker 的识别也复用它。 */
@@ -104,6 +107,41 @@ export async function openEntry(t: OpenTarget): Promise<OpenResult> {
   }
 
   return launchExe(target, t.args ?? '', t.cwd);
+}
+
+/**
+ * 打开入口所在目录并在资源管理器中选中它（2026-12-19，右键「打开文件目录」）。
+ *
+ * 与 openEntry 同一套路径口径：先展开环境变量（app 入口），再用 probe 做存在性探测；
+ * 应用入口找不到原路径时沿用分层解析（重定位缓存 → App Paths → 开始菜单索引）找真实位置，
+ * 避免管理员机下发的路径在员工机上定位不到。找不到就如实返回原因，不做静默空操作。
+ */
+export async function revealEntryTarget(t: OpenTarget): Promise<RevealResult> {
+  if (t.kind === 'web') return { ok: false, reason: 'UNKNOWN' };
+  const raw = t.target ?? '';
+  if (!raw.trim()) return { ok: false, reason: 'PATH_MISSING' };
+  const target = t.expandEnv ? expand(raw) : raw;
+  let resolved = target;
+  let state = await probe(target);
+  if (state === 'missing' && t.kind === 'app') {
+    const candidates = await resolveAppCandidates(t.id ?? '', target);
+    let found = false;
+    for (const cand of candidates) {
+      const s = await probe(cand.target);
+      if (s === 'ok') {
+        resolved = cand.target;
+        found = true;
+        break;
+      }
+      if (s === 'denied') return { ok: false, reason: 'NO_PERMISSION' };
+    }
+    if (!found) return { ok: false, reason: 'NOT_INSTALLED' };
+    state = 'ok';
+  }
+  if (state === 'missing') return { ok: false, reason: 'PATH_MISSING' };
+  if (state === 'denied') return { ok: false, reason: 'NO_PERMISSION' };
+  shell.showItemInFolder(resolved);
+  return { ok: true };
 }
 
 /** 无参走 shell.openPath（不拼命令），带参走 spawn 数组传参——路径含空格/中文不被吃掉（K-04）。 */

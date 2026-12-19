@@ -18,6 +18,7 @@ import { PaletteResults } from '../components/organisms/PaletteResults.tsx';
 import type { PaletteHit } from '../lib/palette-source.ts';
 import { useSettings } from '../store/settingsStore.tsx';
 import type { EntryRuntime } from '../store/workbenchStore.tsx';
+import type { Entry } from '../../shared/schema/entry.ts';
 
 export interface WindowSearchViewProps {
   query: string;
@@ -50,13 +51,15 @@ export interface WindowSearchViewProps {
   onToggleFavorite?(entryId: string): void;
   /** 该入口当前是否已收藏（右键菜单用；主窗口不传 enableFavoriteMenu）。 */
   isFavorite?(entryId: string): boolean;
+  /** 右键「打开文件目录」（2026-12-19）：应用与文件夹才有。 */
+  onReveal?(entry: Entry): void;
   /** 网页搜索（1.11.0）：查询非空且不像网址/路径时，结果区底部显示一行。 */
   webSearch?: { query: string; engine?: string; onRun(): void };
 }
 
 export function WindowSearchView({
   query, hits, debouncing, quickAccess, tabLabel, icons, runtime, selectedIndex, onSelectIndex, onOpen, onAddToPersonal, onAddRecentEntry, onFavoriteRecent, recentCount, onClear,
-  programScanning, programError, teamUnavailable, onReorderFavorites, onToggleFavorite, isFavorite, webSearch,
+  programScanning, programError, teamUnavailable, onReorderFavorites, onToggleFavorite, isFavorite, onReveal, webSearch,
 }: WindowSearchViewProps) {
   const { settings, patch } = useSettings();
   return (
@@ -83,6 +86,7 @@ export function WindowSearchView({
         onToggleRecentIncludeUnlisted={(next) => void patch({ recentIncludeUnlisted: next })}
         onToggleFavorite={onToggleFavorite}
         isFavorite={isFavorite}
+        onReveal={onReveal}
         enableFavoriteMenu
         showAltHints={false}
         scope="entries"

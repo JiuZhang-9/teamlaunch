@@ -17,6 +17,7 @@ import { api } from '../bridge/index.ts';
 import type { OpenFailure } from '../bridge/types.ts';
 import type { Entry, EntryType } from '../../shared/schema/entry.ts';
 import { quickAddScope } from '../../shared/quick-add.ts';
+import { canRevealEntry } from '../../shared/entry-actions.ts';
 import { useToasts } from './toastStore.tsx';
 import { FAILURE_DETAIL, targetFull } from '../lib/entry.ts';
 import { readMemoryString, writeMemoryString } from '../lib/localMemory.ts';
@@ -91,8 +92,10 @@ interface WorkbenchCtx {
   query: string;
   setQuery(q: string): void;
   runtime: Record<string, EntryRuntime>;
-  /** record='direct'：未加入入口的合成项，最近记录按描述存而不是入口 id。 */
-  openEntry(entry: Entry, opts?: { record?: 'entry' | 'direct' }): Promise<void>;
+  /** record='direct'：未加入入口的合成项，最近记录按描述存而不是入口 id。返回是否打开成功。 */
+  openEntry(entry: Entry, opts?: { record?: 'entry' | 'direct' }): Promise<boolean>;
+  /** 打开入口所在目录并选中它（右键「打开文件目录」）；失败用 toast 如实说明。 */
+  revealEntry(entry: Entry): Promise<void>;
   copyTarget(entry: Entry): Promise<void>;
   /** 多选批量复制：一次写入多行（每行一个目标）。 */
   copyManyTargets(entries: Entry[]): Promise<void>;
@@ -209,8 +212,27 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     [push],
   );
 
+  /** 打开文件目录（2026-12-19）：统一 toast 文案；网页/连锁没有文件目录，直接忽略。 */
+  const revealEntry = useCallback(
+    async (entry: Entry) => {
+      if (!canRevealEntry(entry)) return;
+      try {
+        const r = await api.entries.reveal(entry);
+        if (r.ok) return;
+        push({
+          title: `没能打开「${entry.name}」的文件目录`,
+          detail: FAILURE_DETAIL[r.reason] ?? '路径可能已经变了。',
+          tone: 'warn',
+        });
+      } catch {
+        push({ title: '没能打开文件目录', tone: 'danger' });
+      }
+    },
+    [push],
+  );
+
   const openEntry = useCallback(
-    async (entry: Entry, opts?: { record?: 'entry' | 'direct' }) => {
+    async (entry: Entry, opts?: { record?: 'entry' | 'direct' }): Promise<boolean> => {
       /** direct = 未加入入口的合成项（最近打开里的程序/文件夹/网页）：最近记录走描述而非入口 id。 */
       const direct = opts?.record === 'direct';
       setRuntime((r) => ({ ...r, [entry.id]: { phase: 'opening' } }));
@@ -229,7 +251,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         if (result.usedFallback) {
           push({ title: '原来选的浏览器找不到了，已用系统默认浏览器打开', tone: 'warn', duration: 6000 });
         }
-        return;
+        return true;
       }
       setRuntime((r) => ({ ...r, [entry.id]: { phase: 'failed', failure: result.failure } }));
       // 应用类入口 = 装的位置跟管理员不一样是常态：给"本机重新定位"这个动作出口
@@ -250,6 +272,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
               { label: '反馈给管理员', onSelect: () => setFeedbackTargetId(entry.id) },
             ],
       });
+      return false;
     },
     [push, relocateEntry, settings.recentIncludeUnlisted],
   );
@@ -463,6 +486,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setQuery,
       runtime,
       openEntry,
+      revealEntry,
       copyTarget,
       copyManyTargets,
       dialog,
@@ -491,7 +515,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       launchChain,
       runSavedChain,
     }),
-    [tab, setTab, setEditingLock, query, runtime, openEntry, copyTarget, copyManyTargets, dialog, settingsSection, openSettings, openDialog, feedbackTargetId, openFeedback, relocateEntry, entryEditor, openEntryEditor, closeEntryEditor, quickAddFromText, typeFilter, toggleTypeFilter, clearTypeFilter, selecting, selected, toggleSelecting, toggleSelected, addSelected, selectMany, clearSelected, exitSelecting, launchChain, runSavedChain],
+    [tab, setTab, setEditingLock, query, runtime, openEntry, revealEntry, copyTarget, copyManyTargets, dialog, settingsSection, openSettings, openDialog, feedbackTargetId, openFeedback, relocateEntry, entryEditor, openEntryEditor, closeEntryEditor, quickAddFromText, typeFilter, toggleTypeFilter, clearTypeFilter, selecting, selected, toggleSelecting, toggleSelected, addSelected, selectMany, clearSelected, exitSelecting, launchChain, runSavedChain],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

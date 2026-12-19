@@ -38,6 +38,17 @@ export const TeamConfigBodySchema = z.object({
   groups: GroupListSchema,
   // default([])：旧版本落盘的配置没有这个字段，必须能继续通过校验（向后兼容）。
   announcements: z.array(AnnouncementSchema).max(CAPACITY.MAX_ANNOUNCEMENTS).default([]),
+  /**
+   * 局域网镜像开关（2026-12-10，管理员发布、员工跟随）：默认关。
+   * 开 = 更新检查除 GitHub 外还会用管理员机上的镜像（GitHub 不可达时由它供货）。
+   *
+   * **刻意不参与 contentHash**（computeContentHash 只挑 schemaVersion/instanceId/
+   * publishedAt/groups/announcements）：旧客户端（≤1.12.2）的 zod 会剥离这个未知字段，
+   * 若它进哈希，旧客户端重算的哈希会与服务端不一致 → 整份配置被判 SYNC_DATA_REJECTED。
+   * 排除后旧客户端照常收配置、只是不认识这个开关（继续沿用旧行为）；新客户端默认关。
+   * ETag 带 revision，所以"只改这个开关"也会因为 revision+1 让客户端重新拉取。
+   */
+  mirrorEnabled: z.boolean().default(false),
 });
 
 export const TeamConfigSchema = TeamConfigBodySchema.extend({

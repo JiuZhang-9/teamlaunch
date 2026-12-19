@@ -16,6 +16,7 @@ import { Button } from '../atoms/Button.tsx';
 import { SearchInput } from '../atoms/SearchInput.tsx';
 import { PaletteResults } from './PaletteResults.tsx';
 import type { PaletteHit } from '../../lib/palette-source.ts';
+import type { Entry } from '../../../shared/schema/entry.ts';
 
 export interface MiniPaletteProps {
   open: boolean;
@@ -35,6 +36,8 @@ export interface MiniPaletteProps {
   onToggleFavorite(entryId: string): void;
   /** 该入口当前是否已收藏：右键菜单据此显示收藏 / 取消收藏。 */
   isFavorite(entryId: string): boolean;
+  /** 右键「打开文件目录」（2026-12-19）：应用与文件夹才有。 */
+  onReveal?(entry: Entry): void;
   /** 最近打开里未加入入口的项 → 个人入口（右键「添加到入口（固定到快捷栏）」）。 */
   onAddRecentEntry?(hit: PaletteHit): void;
   /** 最近打开里未加入入口的项 → 加为入口并收藏（右键「添加收藏」）。 */
@@ -62,7 +65,7 @@ export interface MiniPaletteProps {
 
 export function MiniPalette(props: MiniPaletteProps) {
   const {
-    open, query, onQueryChange, hits, selectedIndex, onSelectIndex, iconFor, onOpen, onAddToPersonal, onEnterMain, onClose, onToggleFavorite, isFavorite,
+    open, query, onQueryChange, hits, selectedIndex, onSelectIndex, iconFor, onOpen, onAddToPersonal, onEnterMain, onClose, onToggleFavorite, isFavorite, onReveal,
     onAddRecentEntry, onFavoriteRecent,
     recentCount = 0, recentIncludeUnlisted = true, onToggleRecentIncludeUnlisted,
     teamUnavailable, docked = false, scope = 'entries', programScanning = false, programError = null, webSearch,
@@ -220,6 +223,7 @@ export function MiniPalette(props: MiniPaletteProps) {
           onAddToPersonal={onAddToPersonal}
           onToggleFavorite={onToggleFavorite}
           isFavorite={isFavorite}
+          onReveal={onReveal}
           onAddRecentEntry={onAddRecentEntry}
           onFavoriteRecent={onFavoriteRecent}
           recentCount={recentCount}

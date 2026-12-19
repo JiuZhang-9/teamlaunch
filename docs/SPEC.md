@@ -139,7 +139,7 @@
 存储根目录：`%APPDATA%\TeamLaunch\`（`app.getPath('userData')`）
 
 **团队配置文档**（同时是同步报文体）：
-`schemaVersion` · `instanceId` · `revision`（单调递增，永不复用）· `contentHash`（sha256，排除 revision/contentHash 后计算）· `publishedAt` · `groups[]`
+`schemaVersion` · `instanceId` · `revision`（单调递增，永不复用）· `contentHash`（sha256，排除 revision/contentHash 后计算）· `publishedAt` · `groups[]` · `announcements[]` · `mirrorEnabled`（默认 false；刻意不参与 contentHash，旧客户端剥离该字段后仍能通过校验）
 
 - Group：`id` · `name` · `sort` · `entries[]`
 - Entry：`id` · `type`(app|folder|web) · `name` · `description` · `keywords[]` · `sort` · `target`（app/folder）· `sourcePath`（原始 lnk，用于重新解析）· `args` · `cwd` · `expandEnv` · `url`（仅 web）· `icon.kind`(local|asset|fallback) · `iconAssetHash` · `updatedAt`
@@ -150,7 +150,7 @@
 - `fallback`：本地生成首字单体图
 
 **其他文件**：
-- `settings.json` —— **人写人读**（`role` 默认 `member`，安全默认值）· `serviceUrl` · `autoLaunch` · `trayEnabled` · `hotkey` · `pollIntervalMs` · `editIdleTimeoutMs` · `theme` · `telemetryEnabled` · `telemetryNoticeAckedAt` · `iconCacheVersion` · `deletedConflictPolicy` · `recentIncludeUnlisted`（2026-11-18；字段全集以 `SettingsSchema` 为准）
+- `settings.json` —— **人写人读**（`role` 默认 `member`，安全默认值）· `serviceUrl` · `autoLaunch` · `trayEnabled` · `hotkey` · `pollIntervalMs` · `editIdleTimeoutMs` · `theme` · `telemetryEnabled` · `telemetryNoticeAckedAt` · `iconCacheVersion` · `deletedConflictPolicy` · `recentIncludeUnlisted`（2026-11-18）· `searchAutoClose`（2026-12-19；字段全集以 `SettingsSchema` 为准）
 - `discovery.json` —— **机器写机器读**，服务发现 L1 的端点记忆（含 lastSuccess/failCount/冷却时间戳），约 30 秒量级高频覆写。**刻意与 settings.json 分离**：混在一起会导致用户设置被高频覆写、备份/迁移时携带陈旧端点、且无法单独删除重置
 - `identity.json` · `credential.json`（仅管理员，scrypt 参数与 verifier）· `cache/team-current.json` · `config/personal.json` · **`config/window-state.json`**（主窗口位置/大小/是否最大化；机器状态不是用户意图，故不进 settings——2026-10-18 起）· `revisions/index.jsonl`（保留 20 条）+ 快照（滚动 20 个）· `assets/` · `outbox/feedback.jsonl` · `events/events.jsonl`
 

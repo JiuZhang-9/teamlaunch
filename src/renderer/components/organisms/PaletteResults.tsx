@@ -5,7 +5,7 @@
  *   剪贴板置顶行 → 收藏行（图标格）→ 最近打开行（图标格）→ 入口结果 → 本机程序。
  * 主窗口只是把它放进内容区：右键菜单两处共用，Alt 序号只在快捷窗口显示。
  */
-import { AppWindow, Bookmark, Globe, LayoutGrid, Plus, RotateCcwClock, Search, Star, Zap } from 'lucide-react';
+import { AppWindow, Bookmark, FolderOpen, Globe, LayoutGrid, Plus, RotateCcwClock, Search, Star, Zap } from 'lucide-react';
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Button } from '../atoms/Button.tsx';
 import { Glyph, IconFrame, Monogram } from '../atoms/Icon.tsx';
@@ -16,8 +16,10 @@ import { ContextMenu, type ContextMenuItem } from '../molecules/ContextMenu.tsx'
 import { ResultRow } from '../molecules/ResultRow.tsx';
 import { firstLetterOf, TYPE_META } from '../../lib/entry.ts';
 import { identityTone } from '../../../shared/identity.ts';
+import { canRevealEntry, REVEAL_ENTRY_LABEL } from '../../../shared/entry-actions.ts';
 import { moveFavoriteId } from '../../../shared/favorites.ts';
 import { isClipboardHit, type PaletteHit } from '../../lib/palette-source.ts';
+import type { Entry } from '../../../shared/schema/entry.ts';
 
 export interface PaletteResultsProps {
   hits: PaletteHit[];
@@ -36,6 +38,8 @@ export interface PaletteResultsProps {
   onToggleFavorite?(entryId: string): void;
   /** 该入口当前是否已收藏：右键菜单要据此显示「收藏」还是「取消收藏」。 */
   isFavorite?(entryId: string): boolean;
+  /** 右键「打开文件目录」（2026-12-19）：应用与文件夹才有；网页与连锁不显示该项。 */
+  onReveal?(entry: Entry): void;
   /** 最近打开记录总数（含被开关隐藏的直接项）：>0 时标题行常驻，避免关闭后开关消失。 */
   recentCount?: number;
   /** 最近打开是否包含未加入入口的程序/文件夹/网页/连锁（与设置同一份）。 */
@@ -92,6 +96,7 @@ export function PaletteResults({
   onFavoriteRecent,
   onToggleFavorite,
   isFavorite,
+  onReveal,
   recentCount = 0,
   recentIncludeUnlisted = true,
   onToggleRecentIncludeUnlisted,
@@ -252,18 +257,33 @@ export function PaletteResults({
   const hitIndex = (hit: PaletteHit): number => hits.indexOf(hit);
   const programScope = scope === 'programs';
 
+  /** 该条结果是否可「打开文件目录」：应用/文件夹且有目标路径（网页、连锁没有）。 */
+  const revealable = (hit: PaletteHit): boolean => onReveal !== undefined && canRevealEntry(hit.entry);
+
   /** 该条结果有没有可用的右键动作（书签/程序/剪贴板新内容没有可解析的真实入口 id）。 */
   const hasMenuAction = (hit: PaletteHit): boolean => {
     if (hit.kind === 'clip-new' || hit.kind === 'system' || hit.kind === 'bookmark') return false;
     if (hit.kind === 'recent' && hit.unlisted) {
-      return onAddRecentEntry !== undefined || onFavoriteRecent !== undefined;
+      return onAddRecentEntry !== undefined || onFavoriteRecent !== undefined || revealable(hit);
     }
-    return onToggleFavorite !== undefined;
+    return onToggleFavorite !== undefined || revealable(hit);
   };
 
-  /** 右键菜单项（1.12.2）：最近打开里未加入入口的项提供"添加到入口 / 添加收藏"，
-      其余真实入口（含连锁）提供"添加收藏 / 取消收藏"。 */
+  /** 右键「打开文件目录」项：收藏 / 最近打开 / 结果里的本地入口都可用（2026-12-19）。 */
+  const revealItem = (hit: PaletteHit): ContextMenuItem | null =>
+    revealable(hit)
+      ? {
+          id: 'reveal',
+          label: REVEAL_ENTRY_LABEL,
+          icon: FolderOpen,
+          onSelect: () => onReveal?.(hit.entry),
+        }
+      : null;
+
+  /** 右键菜单项（1.12.2，2026-12-19 加「打开文件目录」）：最近打开里未加入入口的项提供
+      "添加到入口 / 添加收藏 / 打开文件目录"，其余真实入口（含连锁）提供"收藏 / 取消收藏 / 打开文件目录"。 */
   const menuItemsFor = (hit: PaletteHit): ContextMenuItem[] => {
+    const reveal = revealItem(hit);
     if (hit.kind === 'recent' && hit.unlisted) {
       const items: ContextMenuItem[] = [];
       if (onAddRecentEntry !== undefined) {
@@ -277,18 +297,21 @@ export function PaletteResults({
       if (onFavoriteRecent !== undefined) {
         items.push({ id: 'favorite-recent', label: '添加收藏', icon: Star, onSelect: () => onFavoriteRecent(hit) });
       }
+      if (reveal !== null) items.push(reveal);
       return items;
     }
-    if (onToggleFavorite === undefined) return [];
-    const favorited = isFavorite?.(hit.entry.id) ?? hit.kind === 'favorite';
-    return [
-      {
+    const items: ContextMenuItem[] = [];
+    if (onToggleFavorite !== undefined) {
+      const favorited = isFavorite?.(hit.entry.id) ?? hit.kind === 'favorite';
+      items.push({
         id: favorited ? 'unfavorite' : 'favorite',
         label: favorited ? '取消收藏' : '添加收藏',
         icon: Star,
         onSelect: () => onToggleFavorite(hit.entry.id),
-      },
-    ];
+      });
+    }
+    if (reveal !== null) items.push(reveal);
+    return items;
   };
 
   /** 右键菜单：只在有动作可做时打开，避免"弹出来却点不动"。 */

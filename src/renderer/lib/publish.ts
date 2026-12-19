@@ -50,20 +50,33 @@ export function diffTeamConfig(published: TeamConfig, draft: TeamConfig): Change
   // 发布按钮永远禁用，公告发不出去。以一条合成的"主页公告"修改项呈现，
   // 发布对话框里可见；真正的发布载荷仍是完整草稿。
   if (canonicalJson(published.announcements ?? []) !== canonicalJson(draft.announcements ?? [])) {
-    modified.push({
-      id: '__announcements__',
-      name: '主页公告',
-      sort: 0,
-      type: 'web',
-      url: '',
-      icon: { kind: 'fallback' },
-      updatedAt: new Date(0).toISOString(),
-    });
+    modified.push(syntheticChange('__announcements__', '主页公告'));
+  }
+  // 局域网镜像开关（2026-12-10）同理：只改开关时变更数不能是 0，否则发布按钮禁用。
+  if ((published.mirrorEnabled ?? false) !== (draft.mirrorEnabled ?? false)) {
+    modified.push(syntheticChange('__mirror__', '局域网镜像'));
   }
   return { added, modified, removed };
 }
 
-export const changeLabel = (e: Entry): string => `${e.name || '未命名入口'}（${TYPE_META[e.type].label}）`;
+/** 不是真实入口、只为让"只改某项设置"也能计入变更数的合成行。 */
+function syntheticChange(id: string, name: string): Entry {
+  return {
+    id,
+    name,
+    sort: 0,
+    type: 'web',
+    url: '',
+    icon: { kind: 'fallback' },
+    updatedAt: new Date(0).toISOString(),
+  };
+}
+
+export const changeLabel = (e: Entry): string => {
+  // 合成行没有类型语义，别把「主页公告 / 局域网镜像」显示成「网页」。
+  if (e.id === '__announcements__' || e.id === '__mirror__') return e.name;
+  return `${e.name || '未命名入口'}（${TYPE_META[e.type].label}）`;
+};
 
 export const changeCount = (c: ChangeSet): number => c.added.length + c.modified.length + c.removed.length;
 

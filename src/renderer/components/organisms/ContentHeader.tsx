@@ -56,6 +56,9 @@ export interface ContentHeaderProps {
   onSearchEscape?(): void;
   /** 网页搜索（1.11.0）：输入非空时搜索框右侧出现「在浏览器中搜索」按钮。 */
   onWebSearch?(): void;
+  /** 打开后自动关闭窗口（2026-12-19）：搜索框内开关按钮的当前状态与切换动作。 */
+  searchAutoClose?: boolean;
+  onToggleSearchAutoClose?(): void;
   /** 搜索框后的页面切换按钮（1.5.1 用户要求：不按快捷键也能换主页/团队/个人）。 */
   onSwitchTab?(tab: TabKey): void;
   /** 主页态开关（1.9.0）：小房子 = 进入 / 退出主页；不给则回退旧的"跳到主页"行为。 */
@@ -65,7 +68,7 @@ export interface ContentHeaderProps {
 export function ContentHeader(props: ContentHeaderProps) {
   const {
     tab, mode, query, onQueryChange, snapshot, onRefresh, typeFilter, onToggleTypeFilter, onClearTypeFilter,
-    selecting, onToggleSelecting, actions = [], onSearchFocus, onSearchBlur, onSearchEscape, onWebSearch, onSwitchTab, onToggleHome,
+    selecting, onToggleSelecting, actions = [], onSearchFocus, onSearchBlur, onSearchEscape, onWebSearch, searchAutoClose, onToggleSearchAutoClose, onSwitchTab, onToggleHome,
   } = props;
   const searchRef = useRef<HTMLInputElement | null>(null);
   const actionsRef = useRef<HTMLDivElement | null>(null);
@@ -195,6 +198,8 @@ export function ContentHeader(props: ContentHeaderProps) {
           aria-label="搜索入口"
           placeholder={tab === 'team' ? '搜索团队入口' : '搜索个人入口'}
           onWebSearch={onWebSearch}
+          autoClose={searchAutoClose}
+          onToggleAutoClose={onToggleSearchAutoClose}
         />
       </div>
 

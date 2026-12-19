@@ -120,6 +120,12 @@ export const SettingsSchema = z.object({
    */
   searchBackdrop: z.enum(['dim', 'frost']).default('dim'),
   /**
+   * 主窗口搜索「打开后自动关闭窗口」（2026-12-19 用户要求）：默认 false。
+   * 关 = 通过空格/回车/点击打开后主窗口保持不关；开 = 与快捷窗口一致，
+   * 打开成功后自动收起主窗口（托盘开启隐藏 / 关闭时最小化，不退出进程）。
+   */
+  searchAutoClose: z.boolean().default(false),
+  /**
    * 团队 / 个人页横幅的撤回延迟（2026-11-15 用户拍板）：鼠标移开后等这么久再收起横幅
    * （自动收起的 1.7s 倒计时不变）。设置·通用四档可选，夹紧 0.5–2s 不放开。
    */

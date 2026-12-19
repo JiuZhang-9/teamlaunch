@@ -25,7 +25,7 @@ import type { ServerPort } from './serverPort.ts';
 import { NEVER_SYNCED_SNAPSHOT, type SyncServicePort } from './syncBridge.ts';
 import { runCommand } from '../platform/process-runner.ts';
 import { ensureDeviceIdentity } from './deviceIdentity.ts';
-import { setUpdateFeedBase } from './updateFeed.ts';
+import { setMirrorEnabled, setUpdateFeedBase } from './updateFeed.ts';
 import { DiscoveryBeacon } from '../server/beacon.ts';
 import { UDP_DISCOVERY_PORT } from '../shared/constants.ts';
 
@@ -89,6 +89,8 @@ export async function startEmbeddedService(
   await server.start();
   // 管理员机的更新源就是自己（回环地址，端口可能漂移，以实际监听为准）。
   setUpdateFeedBase(`http://127.0.0.1:${server.listen.port}`);
+  // 局域网镜像开关跟着已发布的团队配置走（默认关）；发布成功后再同步更新。
+  setMirrorEnabled(ctx.teamConfig.current?.mirrorEnabled === true);
 
   /* UDP 信标（ADR-002 服务端侧）：员工机广播询问、管理员机单播应答——员工端因此零配置。
      2026-10-17 修：**此前这里漏了**，信标只在 smoke 测试里起过，真实应用从未跑过它，
@@ -123,6 +125,7 @@ export async function stopEmbeddedService(): Promise<void> {
     // 旧端口的发言权随服务一起收回，避免停止后还对外推过期快照。
     notifyAdminSnapshot = null;
     setUpdateFeedBase(null);
+    setMirrorEnabled(false);
   }
 }
 
@@ -194,6 +197,8 @@ export function createLocalServerPort(): ServerPort {
           groups: gate.data.groups,
           announcements: gate.data.announcements ?? [],
         });
+        // 镜像开关随发布生效（管理员本机也按同一份配置走，不搞特殊）。
+        setMirrorEnabled(gate.data.mirrorEnabled === true);
         notifyAdminSnapshot?.();
         const unchanged = before === after;
         const groupsChanged = unchanged ? 0 : countChanged(JSON.stringify(prevConfig?.groups ?? []), JSON.stringify(gate.data.groups));

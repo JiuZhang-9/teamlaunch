@@ -18,6 +18,7 @@ import { Input } from '../components/atoms/Input.tsx';
 import { api } from '../bridge/index.ts';
 import { AUTH } from '../../shared/constants.ts';
 import { useSettings } from '../store/settingsStore.tsx';
+import { useEdit } from '../store/editStore.tsx';
 import { useSync } from '../store/syncStore.tsx';
 import { useToasts } from '../store/toastStore.tsx';
 import { useWorkbench } from '../store/workbenchStore.tsx';
@@ -161,6 +162,7 @@ function PassphraseDialog({ mode, onDone, onCancel }: PassphraseDialogProps) {
 export function SettingsPanelView({ onClose, hotkeyConflicts = [] }: SettingsPanelViewProps) {
   const { settings, patch } = useSettings();
   const { snapshot } = useSync();
+  const edit = useEdit();
   const { push } = useToasts();
   const { openDialog, settingsSection } = useWorkbench();
   const [adminStatus, setAdminStatus] = useState<AdminStatus | null>(null);
@@ -223,6 +225,22 @@ export function SettingsPanelView({ onClose, hotkeyConflicts = [] }: SettingsPan
 
   const isAdminRole = settings.role === 'admin';
 
+  /* 局域网镜像开关（2026-12-10）：值来自团队配置草稿（编辑态）或已发布配置。
+     非管理员只读；管理员点击时自动进入编辑模式（否则草稿写入会被 editStore 的
+     editing 守卫丢掉），发布后才写进团队配置、对全员生效。 */
+  const mirrorEnabled = edit.editing ? edit.draft.mirrorEnabled : (edit.published?.mirrorEnabled ?? false);
+  const toggleMirror = (next: boolean) => {
+    if (!isAdminRole) return;
+    const wasEditing = edit.editing;
+    edit.setMirrorEnabled(next);
+    push({
+      title: wasEditing
+        ? `局域网镜像已改到草稿（${next ? '开' : '关'}），发布后全员生效`
+        : `已进入编辑模式；发布后局域网镜像${next ? '开启' : '关闭'}对全员生效`,
+      tone: 'info',
+    });
+  };
+
   return (
     <>
       <SettingsPanel
@@ -234,6 +252,9 @@ export function SettingsPanelView({ onClose, hotkeyConflicts = [] }: SettingsPan
         deviceId={deviceId}
         adminStatus={adminStatus}
         roleAdmin={isAdminRole}
+        mirrorEnabled={mirrorEnabled}
+        mirrorEditable={isAdminRole}
+        onToggleMirror={toggleMirror}
         onToggleAdmin={(next) => void toggleAdmin(next)}
         onSetOrChangePassphrase={() => setPassphraseMode(adminStatus?.enrolled ? 'change' : 'set')}
         onOpenUpdatesFolder={() => void api.updater.openUpdatesFolder()}

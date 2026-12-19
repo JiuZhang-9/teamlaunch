@@ -85,6 +85,9 @@ export type IdentifyResult =
 /** 「在本机重新定位」结果：cancelled = 用户取消（不算失败、不提示错误）。 */
 export type RelocateResult = { ok: true } | { ok: false; reason: 'cancelled' | OpenFailure };
 
+/** 「打开文件目录」结果（与主进程 revealEntryTarget 一致）：失败如实返回原因。 */
+export type RevealResult = { ok: true } | { ok: false; reason: OpenFailure };
+
 /** 自动更新事件（与 main/updater.ts 的 AppUpdateEvent 结构一致，改两处要同步）。 */
 export type AppUpdateEvent =
   | { type: 'available'; version: string }
@@ -350,7 +353,11 @@ export interface TeamLaunchApi {
      * 循环调 copyTarget 只会互相覆盖剪贴板，所以单独开一条通道。
      */
     copyMany(entries: Entry[]): Promise<boolean>;
-    reveal(entryId: string): Promise<void>;
+    /**
+     * 打开文件所在的目录并在资源管理器中选中它（2026-12-19，右键「打开文件目录」）。
+     * 直传入口对象：最近打开里未加入入口项的 id 是渲染层合成的，主进程按 id 反查不到。
+     */
+    reveal(entry: Entry): Promise<RevealResult>;
     openExternal(url: string): Promise<void>;
     /**
      * 打开系统选择框，让用户从本机挑一个程序或文件夹。
@@ -611,6 +618,8 @@ export interface TeamLaunchApi {
     min(): Promise<void>;
     toggleMax(): Promise<void>;
     close(): Promise<void>;
+    /** 收起主窗口（2026-12-19）：托盘开启时隐藏到托盘，托盘关闭时最小化；不退出进程。 */
+    hide(): Promise<void>;
     /** 浏览器式缩放（百分比 80–150）：窗口不变，字体与内部 UI 等比缩放。 */
     setZoom(zoomPercent: number): Promise<void>;
   };

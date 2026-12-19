@@ -8,7 +8,7 @@
  * 1.10.0：支持拖拽排序（CardGrid 提供 HTML5 拖拽束）+ 方案 C 点击反馈
  * （按下卡片 0.97 / 图标下压 0.9，打开成功图标 1→1.12→1 弹一下）。
  */
-import { forwardRef, useRef, type KeyboardEvent } from 'react';
+import { forwardRef, useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import { Star } from 'lucide-react';
 import type { Entry } from '../../../shared/schema/entry.ts';
 import { TYPE_META } from '../../lib/entry.ts';
@@ -29,10 +29,12 @@ export interface FavoriteTileProps {
   onOpen(): void;
   onToggleFavorite(): void;
   onKeyDown(e: KeyboardEvent<HTMLButtonElement>): void;
+  /** 右键菜单（2026-12-19）：主页收藏格提供「打开文件目录 / 取消收藏」。 */
+  onContextMenu?(e: MouseEvent<HTMLButtonElement>): void;
 }
 
 export const FavoriteTile = forwardRef<HTMLButtonElement, FavoriteTileProps>(function FavoriteTile(
-  { entry, source, statusText, tabIndex, drag, onOpen, onToggleFavorite, onKeyDown },
+  { entry, source, statusText, tabIndex, drag, onOpen, onToggleFavorite, onKeyDown, onContextMenu },
   ref,
 ) {
   const meta = TYPE_META[entry.type];
@@ -71,6 +73,7 @@ export const FavoriteTile = forwardRef<HTMLButtonElement, FavoriteTileProps>(fun
         if (e.key === 'Enter' || e.key === ' ') playPop();
         onKeyDown(e);
       }}
+      onContextMenu={onContextMenu}
       className={[
         'group tl-pressable relative flex w-full flex-col items-center gap-1.5 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--card-bg)] p-2 text-center',
         'transition-[background-color,scale] duration-[var(--motion-fast)] hover:bg-[var(--card-bg-hover)] focus-visible:shadow-[var(--ring-focus)]',

@@ -5,14 +5,14 @@
  * 收藏：本机各存各的（favoriteStore），按收藏时间倒序展示为**图标格**（2026-10-17 起），点击即打开。
  * 轮播：手动左右箭头 + 圆点指示（用户定稿：不自动轮播）。
  */
-import { ArrowLeft, ArrowRight, ListChecks, Megaphone, Star } from 'lucide-react';
+import { ArrowLeft, ArrowRight, FolderOpen, ListChecks, Megaphone, Star, StarOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '../components/atoms/Button.tsx';
 import { EmptyBlock } from '../components/molecules/EmptyBlock.tsx';
 import { CardGrid } from '../components/molecules/CardGrid.tsx';
 import { FavoriteTile } from '../components/molecules/FavoriteTile.tsx';
 import { ChainTile } from '../components/molecules/ChainTile.tsx';
-import { ContextMenu } from '../components/molecules/ContextMenu.tsx';
+import { ContextMenu, type ContextMenuItem } from '../components/molecules/ContextMenu.tsx';
 import { RenameDialog } from '../components/organisms/SimpleDialog.tsx';
 import { api } from '../bridge/index.ts';
 import { renderMarkdown } from '../lib/markdown.ts';
@@ -20,6 +20,7 @@ import { useChains } from '../store/chainStore.tsx';
 import { useEdit } from '../store/editStore.tsx';
 import { CHAIN_FAV_PREFIX } from '../lib/palette-source.ts';
 import { moveFavoriteId } from '../../shared/favorites.ts';
+import { canRevealEntry, REVEAL_ENTRY_LABEL } from '../../shared/entry-actions.ts';
 import { useFavorites } from '../store/favoriteStore.tsx';
 import { usePersonal } from '../store/personalStore.tsx';
 import { useSettings } from '../store/settingsStore.tsx';
@@ -35,10 +36,12 @@ export function HomePageView() {
   const { settings } = useSettings();
   const edit = useEdit();
   const { favoriteIds, toggleFavorite, isFavorite, setFavoriteMany, reorder } = useFavorites();
-  const { runtime, openEntry, openDialog, runSavedChain } = useWorkbench();
+  const { runtime, openEntry, revealEntry, openDialog, runSavedChain } = useWorkbench();
   const { push } = useToasts();
   const { chains, resolve: resolveChain, rename: renameChain, remove: removeChain } = useChains();
   const [chainMenu, setChainMenu] = useState<{ x: number; y: number; chain: SavedChain } | null>(null);
+  /** 主页收藏格的右键菜单（2026-12-19）：打开文件目录 / 取消收藏。 */
+  const [favMenu, setFavMenu] = useState<{ x: number; y: number; entry: Entry } | null>(null);
   const [renaming, setRenaming] = useState<SavedChain | null>(null);
   /** 连锁的解析基准：团队快照 + 本机入口（与收藏区同一来源）。 */
   const teamEntries = useMemo(
@@ -318,6 +321,10 @@ export function HomePageView() {
                 onKeyDown={focus.onKeyDown}
                 onOpen={() => openFav(row.entry)}
                 onToggleFavorite={() => void toggleFavorite(row.entry.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setFavMenu({ x: e.clientX, y: e.clientY, entry: row.entry });
+                }}
               />
             )}
           />
@@ -367,6 +374,27 @@ export function HomePageView() {
         )}
       </section>
       </div>
+
+      {/* 收藏格右键菜单（2026-12-19）：应用/文件夹提供「打开文件目录」，网页只有取消收藏。 */}
+      {favMenu && (() => {
+        const entry = favMenu.entry;
+        const items: ContextMenuItem[] = [];
+        if (canRevealEntry(entry)) {
+          items.push({
+            id: 'reveal',
+            label: REVEAL_ENTRY_LABEL,
+            icon: FolderOpen,
+            onSelect: () => void revealEntry(entry),
+          });
+        }
+        items.push({
+          id: 'unfavorite',
+          label: '取消收藏',
+          icon: StarOff,
+          onSelect: () => void toggleFavorite(entry.id),
+        });
+        return <ContextMenu x={favMenu.x} y={favMenu.y} items={items} onClose={() => setFavMenu(null)} />;
+      })()}
 
       {chainMenu && (
         <ContextMenu

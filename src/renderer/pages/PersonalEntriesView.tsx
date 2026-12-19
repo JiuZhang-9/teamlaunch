@@ -2,7 +2,7 @@
  * V-02 个人入口页 —— 本机可编辑，**永不跨设备同步**。
  * 因此本页工具栏没有 SyncIndicator，也不得出现任何"同步中/已同步"字样。
  */
-import { Copy, CopyPlus, EllipsisVertical, ExternalLink, FolderInput, FolderPlus, Layers, ListChecks, ListMinus, ListPlus, MapPin, Pencil, Play, Plus, ScanSearch, Star, StarOff, Trash2, X } from 'lucide-react';
+import { Copy, CopyPlus, EllipsisVertical, ExternalLink, FolderInput, FolderOpen, FolderPlus, Layers, ListChecks, ListMinus, ListPlus, MapPin, Pencil, Play, Plus, ScanSearch, Star, StarOff, Trash2, X } from 'lucide-react';
 import { glitchRemoveCards } from '../lib/card-removal.ts';
 import type { DeleteFx } from '../lib/card-removal.ts';
 import { useEffect, useState } from 'react';
@@ -26,6 +26,7 @@ import { useSettings } from '../store/settingsStore.tsx';
 import { useToasts } from '../store/toastStore.tsx';
 import { useWorkbench } from '../store/workbenchStore.tsx';
 import { entryLimitCopy } from '../../shared/capacity-copy.ts';
+import { canRevealEntry, REVEAL_ENTRY_LABEL } from '../../shared/entry-actions.ts';
 import type { Group } from '../../shared/schema/group.ts';
 import type { Entry } from '../../shared/schema/entry.ts';
 
@@ -34,7 +35,7 @@ type MoveTarget = { entry: Entry; fromGroupId: string } | null;
 
 export function PersonalEntriesView() {
   const { config, usage, removeEntry, removeEntries, addCopy, addCopies, moveEntry, renameGroup, moveGroup, removeGroup, sortEntriesInGroup, moveEntryToGroup, moveEntriesToGroup } = usePersonal();
-  const { runtime, openEntry, copyTarget, copyManyTargets, openEntryEditor, relocateEntry, typeFilter, selecting, selected, toggleSelected, addSelected, clearSelected, launchChain, openDialog } = useWorkbench();
+  const { runtime, openEntry, revealEntry, copyTarget, copyManyTargets, openEntryEditor, relocateEntry, typeFilter, selecting, selected, toggleSelected, addSelected, clearSelected, launchChain, openDialog } = useWorkbench();
   const { pendingIds } = useFeedback();
   const { isFavorite, toggleFavorite, setFavoriteMany } = useFavorites();
   const { settings } = useSettings();
@@ -178,6 +179,10 @@ export function PersonalEntriesView() {
       { id: 'chain', label: selected.some((e) => e.id === entry.id) ? '从连锁清单移出' : '加入连锁清单', icon: selected.some((e) => e.id === entry.id) ? ListMinus : ListPlus, onSelect: () => toggleSelected(entry) },
       { id: 'favorite', label: isFavorite(entry.id) ? '取消收藏' : '收藏', icon: isFavorite(entry.id) ? StarOff : Star, onSelect: () => void toggleFavorite(entry.id) },
     ];
+    /* 打开文件目录（2026-12-19）：应用/文件夹可定位到资源管理器；网页没有目录可开。 */
+    if (canRevealEntry(entry)) {
+      items.push({ id: 'reveal', label: REVEAL_ENTRY_LABEL, icon: FolderOpen, onSelect: () => void revealEntry(entry) });
+    }
     if (entry.type === 'web') {
       items.push({
         id: 'browser',

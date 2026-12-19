@@ -70,6 +70,18 @@ const configWith = (groups) => ({
   groups,
 });
 
+/* 局域网镜像开关（2026-12-10）：默认 false；旧配置没有该字段也必须通过。 */
+const bodyBase = {
+  schemaVersion: 1,
+  instanceId: '0f7a2c94-3d51-4f0a-9b17-6e8c1a2d4f30',
+  groups: [],
+};
+const bodyDefault = S.TeamConfigBodySchema.parse(bodyBase);
+if (bodyDefault.mirrorEnabled !== false) fail(`mirrorEnabled 默认值应为 false，实际 ${bodyDefault.mirrorEnabled}`);
+else ok('旧配置无 mirrorEnabled → 默认 false');
+expectAccept('mirrorEnabled=true 通过', S.TeamConfigBodySchema, { ...bodyBase, mirrorEnabled: true });
+expectReject('mirrorEnabled 非布尔被拒', S.TeamConfigBodySchema, { ...bodyBase, mirrorEnabled: 'yes' });
+
 // ───────────────────────────────────────────────────────────────────────────
 // 1. 容量闸门
 // ───────────────────────────────────────────────────────────────────────────
@@ -149,6 +161,9 @@ else ok('Settings 默认 autoCheckUpdates = true（关掉才零外网请求）')
    记录本身仍只存 localStorage，settings 里只有用户意图。 */
 if (settings.recentIncludeUnlisted !== true) fail(`recentIncludeUnlisted 默认应为 true，实际 ${settings.recentIncludeUnlisted}`);
 else ok('Settings 默认 recentIncludeUnlisted = true（最近打开含未加入入口项）');
+/* 主窗口搜索「打开后自动关闭窗口」（2026-12-19）：默认必须是关——现状行为是打开后窗口保持不关。 */
+if (settings.searchAutoClose !== false) fail(`searchAutoClose 默认应为 false，实际 ${settings.searchAutoClose}`);
+else ok('Settings 默认 searchAutoClose = false（主窗口打开后保持不关）');
 expectReject('Settings 轮询低于 5s', S.SettingsSchema, { pollIntervalMs: 1_000 });
 // settings.json 只放用户意图：机器维护的端点记忆不得回到这里（ADR-002 L1 归 discovery.json）
 if ('knownEndpoints' in settings) fail('Settings 不应再含 knownEndpoints：端点记忆的唯一写入点是 discovery.json');

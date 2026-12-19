@@ -6,6 +6,8 @@
  *    以及"管理员机根本没在网"的场合都靠它；它是版本权威。
  *  - **局域网镜像 = 加速与回落**（updateFeed.ts 注册的管理员机 base + /updates/）：
  *    两边报同一个版本时从内网下载（快、不占公司出口带宽）；GitHub 不可达时由它供货。
+ *    **2026-12-10 起受团队配置 `mirrorEnabled` 控制，默认关**：关着时连探测都不做，
+ *    等价于只有 GitHub 一个源；管理员发布开启后员工端下一轮同步即生效。
  *
  * 选源规则（见 runCheck）：两个源各探一次 latest.yml；谁报的版本新听谁的，同为最新时
  * 优先局域网镜像。**关键点是镜像里没有该版本时必须回落 GitHub**——否则"管理员忘了把
@@ -33,7 +35,7 @@ import { dirname, join } from 'node:path';
 
 import { logLine } from './appLog.ts';
 import { notifySystem } from './notify.ts';
-import { getUpdateFeedBase } from './updateFeed.ts';
+import { getUpdateFeedBase, isMirrorEnabled } from './updateFeed.ts';
 import { UPDATE_FEED } from '../shared/constants.ts';
 import { isVersionNewer } from '../shared/version.ts';
 
@@ -262,8 +264,12 @@ async function probeFeedVersion(baseUrl: string): Promise<string | null> {
   }
 }
 
-/** 局域网镜像的 feed 地址；管理员机不在网（尚未注册端点）时为 null。 */
+/**
+ * 局域网镜像的 feed 地址；管理员机不在网（尚未注册端点）或团队配置里关闭了镜像时为 null。
+ * 关闭时连探测都不做——这是 2026-12-10 用户要求的"默认关闭、管理员发布后全员生效"。
+ */
 function mirrorFeedUrl(): string | null {
+  if (!isMirrorEnabled()) return null;
   const base = getUpdateFeedBase();
   return base === null ? null : `${base}/updates`;
 }

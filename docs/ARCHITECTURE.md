@@ -816,7 +816,8 @@ PRD 要求"HTTPS/TLS + JWT 短时会话或经架构师确认的等价机制"。�
 | `appHotkeys` | record | `{}` | 用户**改过**的应用内快捷键覆盖表（动作 id → 加速器串）；未出现的跟随内置默认，空串 = 显式解绑 |
 | `accentColor` | string | `#106696` | 主题色（品牌青蓝）：只用于 7 处点缀，画布/卡片/正文永远中性灰 |
 | `uiZoom` | int | 100 | 界面缩放百分比（浏览器式 zoom，窗口不变；schema 夹紧 80–150） |
-| `searchBackdrop` | enum | `dim` | 主窗口搜索浮层的底部遮罩：`dim` 变暗（默认）／`frost` 毛玻璃＋变暗（blur 10px）；两种都自上而下渐入（2026-11-15） |
+| `searchBackdrop` | enum | `dim` | 主窗口搜索浮层的底部遮罩：`dim` 变暗（默认）／`frost` 毛玻璃＋变暗（blur 10px）；遮罩挂面板层铺满整个面板四边、不羽化边缘，压暗自上而下 340px 渐入写在背景色上（2026-12-19） |
+| `searchAutoClose` | boolean | false | 主窗口搜索「打开后自动关闭窗口」：默认关（打开后保持不关）；开启后仅成功打开才收起主窗口（托盘开启隐藏 / 关闭时最小化，不退出进程；2026-12-19） |
 | `pageHintLeaveMs` | int | 1000 | 团队/个人页横幅的撤回延迟：鼠标移开后再等多久收起（schema 夹紧 500–2000ms；设置·通用四档，2026-11-15） |
 | `deleteFx` | enum | `dissolve` | 卡片删除动效：`dissolve` 像素溶解（默认）／`rgb` RGB 三通道爆散／`crt` CRT 关机／`melt` 熔化下滴／`burn` 烧灼扫描／`tiles` 方块爆飞（2026-11-15，10 机制演示选定 6 种） |
 | `sidebarCollapsed` | boolean | false | 侧栏是否完全收起（用户意图，故留在 settings；本机记忆类状态见下方第 3 条） |

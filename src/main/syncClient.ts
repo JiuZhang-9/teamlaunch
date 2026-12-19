@@ -20,7 +20,7 @@
  */
 
 import { KnownEndpointsRepository } from '../repositories/known-endpoints.repository.ts';
-import { setUpdateFeedBase } from './updateFeed.ts';
+import { setMirrorEnabled, setUpdateFeedBase } from './updateFeed.ts';
 import { resolvePaths, type StoragePaths } from '../repositories/paths.ts';
 import { writeJsonAtomic } from '../repositories/atomic-json.ts';
 import { TeamConfigRepository } from '../repositories/team-config.repository.ts';
@@ -94,6 +94,9 @@ export async function createMemberSyncClient(options: SyncClientOptions): Promis
   const listeners = new Set<(s: SyncSnapshot) => void>();
 
   let cache: TeamCache | null = await loadCache(teamConfig, paths);
+  /* 局域网镜像开关（2026-12-10）：团队配置里默认 false。启动时先按缓存恢复，
+     首轮同步拿到新配置后再校准；没有缓存时保持关闭。 */
+  setMirrorEnabled(cache?.config.mirrorEnabled === true);
   let state: SyncState = 'SYNCING';
   let reason: OfflineReason | null = null;
   let lastBaseUrl: string | null = null;
@@ -166,6 +169,7 @@ export async function createMemberSyncClient(options: SyncClientOptions): Promis
       // 唯一的例外是补发反馈：**链路已确认在线**，这正是"离线期间攒下的反馈"该发的时机。
       // 少了这一步，攒下的反馈要等到下一次内容变更才会发出去，可能永远等不到。
       if (reply.kind === 'notModified') {
+        setMirrorEnabled(cache?.config.mirrorEnabled === true);
         await flushOutbox(outcome.endpoint.baseUrl);
         setState('ONLINE_LATEST');
         return;
@@ -173,11 +177,13 @@ export async function createMemberSyncClient(options: SyncClientOptions): Promis
       // 404 是一次成功应答：服务端明确说"还没发布过"，走正常空状态，
       // 禁止归成离线/同步失败（架构 T3.6.2）。
       if (reply.kind === 'notPublished') {
+        setMirrorEnabled(false);
         await flushOutbox(outcome.endpoint.baseUrl);
         setState('ONLINE_LATEST');
         return;
       }
       if (reply.kind === 'error') {
+        setMirrorEnabled(cache?.config.mirrorEnabled === true);
         setState(cache !== null ? 'OFFLINE_CACHED' : 'OFFLINE_EMPTY', reply.reason);
         return;
       }
@@ -190,6 +196,8 @@ export async function createMemberSyncClient(options: SyncClientOptions): Promis
       }
 
       cache = { config: gate.config, etag: reply.etag };
+      // 团队配置是镜像开关的唯一权威：管理员发布后，员工端下一轮同步即生效。
+      setMirrorEnabled(gate.config.mirrorEnabled === true);
       // 写盘走仓储（与管理员端同一个写入点），保证两边的文件格式永远一致。
       await teamConfig.save(gate.config);
       await writeJsonAtomic(paths.teamMeta, { etag: reply.etag });

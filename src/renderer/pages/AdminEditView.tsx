@@ -5,7 +5,7 @@
  * 落在这一层；信号 2（侧栏徽标）与信号 3（EditActionBar）由外壳渲染。
  * 四重缺一不可：管理员滚到页面中段、看不到侧栏和底栏时，也必须知道自己还在编辑态。
  */
-import { Copy, EllipsisVertical, ListMinus, ListPlus, MapPin, Megaphone, Pencil, Play, Plus, Star, StarOff, Trash2 } from 'lucide-react';
+import { Copy, EllipsisVertical, FolderOpen, ListMinus, ListPlus, MapPin, Megaphone, Pencil, Play, Plus, Star, StarOff, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '../components/atoms/Button.tsx';
 import { Banner } from '../components/molecules/Banner.tsx';
@@ -22,13 +22,14 @@ import { useWorkbench } from '../store/workbenchStore.tsx';
 import { useToasts } from '../store/toastStore.tsx';
 import type { Entry } from '../../shared/schema/entry.ts';
 import type { Group } from '../../shared/schema/group.ts';
+import { canRevealEntry, REVEAL_ENTRY_LABEL } from '../../shared/entry-actions.ts';
 
 import { CAPACITY } from '../../shared/schema/common.ts';
 
 export function AdminEditView() {
   const { draft, removeEntry, moveEntry, moveEntriesToGroup, renameGroup, moveGroup, removeGroup, sortEntriesInGroup } = useEdit();
   const { settings } = useSettings();
-  const { runtime, openEntry, copyTarget, openEntryEditor, relocateEntry, openDialog, selected, toggleSelected } = useWorkbench();
+  const { runtime, openEntry, revealEntry, copyTarget, openEntryEditor, relocateEntry, openDialog, selected, toggleSelected } = useWorkbench();
   const { pendingIds } = useFeedback();
   const { isFavorite, toggleFavorite } = useFavorites();
   const { push } = useToasts();
@@ -39,18 +40,27 @@ export function AdminEditView() {
   const total = ids.length;
   const nearLimit = groups.length >= CAPACITY.MAX_GROUPS - 1 || total >= CAPACITY.MAX_ENTRIES - 20;
 
-  const menuFor = (entry: Entry): ContextMenuItem[] => [
-    { id: 'open', label: '打开', icon: Play, onSelect: () => void openEntry(entry) },
-    { id: 'copy', label: entry.type === 'web' ? '复制链接' : '复制路径', icon: Copy, onSelect: () => void copyTarget(entry) },
-    // 重编辑取代"重命名 + 编辑类型与目标"两项（用户要求）：与创建时同一套编辑器，
-    // 名字/说明/类型/路径/网址一次改全。上下移动已由拖拽与 Alt+↑/↓ 承担。
-    { id: 'edit', label: '重编辑', icon: Pencil, onSelect: () => openEntryEditor({ mode: 'edit', entry, scope: 'team' }) },
-    { id: 'chain', label: selected.some((e) => e.id === entry.id) ? '从连锁清单移出' : '加入连锁清单', icon: selected.some((e) => e.id === entry.id) ? ListMinus : ListPlus, onSelect: () => toggleSelected(entry) },
-    { id: 'favorite', label: isFavorite(entry.id) ? '取消收藏' : '收藏', icon: isFavorite(entry.id) ? StarOff : Star, onSelect: () => void toggleFavorite(entry.id) },
-    // 应用类入口的本机解析可能找不到/找错：重新定位常驻右键，选一次即覆盖本机缓存（2026-10-05 用户拍板）。
-    { id: 'relocate', label: '在本机重新定位…', icon: MapPin, onSelect: () => void relocateEntry(entry) },
-    { id: 'remove', label: '删除', icon: Trash2, destructive: true, onSelect: () => glitchRemoveCards([entry.id], () => removeEntry(entry.id), settings.deleteFx as DeleteFx) },
-  ];
+  const menuFor = (entry: Entry): ContextMenuItem[] => {
+    const items: ContextMenuItem[] = [
+      { id: 'open', label: '打开', icon: Play, onSelect: () => void openEntry(entry) },
+      { id: 'copy', label: entry.type === 'web' ? '复制链接' : '复制路径', icon: Copy, onSelect: () => void copyTarget(entry) },
+    ];
+    /* 打开文件目录（2026-12-19）：应用/文件夹可定位到资源管理器；网页没有目录可开。 */
+    if (canRevealEntry(entry)) {
+      items.push({ id: 'reveal', label: REVEAL_ENTRY_LABEL, icon: FolderOpen, onSelect: () => void revealEntry(entry) });
+    }
+    items.push(
+      // 重编辑取代"重命名 + 编辑类型与目标"两项（用户要求）：与创建时同一套编辑器，
+      // 名字/说明/类型/路径/网址一次改全。上下移动已由拖拽与 Alt+↑/↓ 承担。
+      { id: 'edit', label: '重编辑', icon: Pencil, onSelect: () => openEntryEditor({ mode: 'edit', entry, scope: 'team' }) },
+      { id: 'chain', label: selected.some((e) => e.id === entry.id) ? '从连锁清单移出' : '加入连锁清单', icon: selected.some((e) => e.id === entry.id) ? ListMinus : ListPlus, onSelect: () => toggleSelected(entry) },
+      { id: 'favorite', label: isFavorite(entry.id) ? '取消收藏' : '收藏', icon: isFavorite(entry.id) ? StarOff : Star, onSelect: () => void toggleFavorite(entry.id) },
+      // 应用类入口的本机解析可能找不到/找错：重新定位常驻右键，选一次即覆盖本机缓存（2026-10-05 用户拍板）。
+      { id: 'relocate', label: '在本机重新定位…', icon: MapPin, onSelect: () => void relocateEntry(entry) },
+      { id: 'remove', label: '删除', icon: Trash2, destructive: true, onSelect: () => glitchRemoveCards([entry.id], () => removeEntry(entry.id), settings.deleteFx as DeleteFx) },
+    );
+    return items;
+  };
 
   const headerExtra = (group: Group) => (
     <div className="flex items-center gap-1">

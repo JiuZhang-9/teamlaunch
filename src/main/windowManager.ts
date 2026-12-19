@@ -303,8 +303,9 @@ function minimizeMainWindow(): boolean {
   return true;
 }
 
-/** 按托盘开关让主窗口让位：托盘开 → 隐藏；托盘关 → 最小化（任务栏里还留着）。 */
-function dismissMainWindow(): boolean {
+/** 按托盘开关让主窗口让位：托盘开 → 隐藏；托盘关 → 最小化（任务栏里还留着）。
+ *  2026-12-19 起也供主窗口搜索「打开后自动关闭窗口」通过 tl:window('hide') 调用。 */
+export function dismissMainWindow(): boolean {
   return trayEnabledGetter() ? hideMainWindow() : minimizeMainWindow();
 }
 

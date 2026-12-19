@@ -69,6 +69,8 @@ export class PublishService {
         instanceId: snapshot.instanceId,
         groups: snapshot.groups,
         announcements: snapshot.announcements ?? [],
+        // 还原也连开关一起还原；旧快照没有该字段时按默认关处理。
+        mirrorEnabled: snapshot.mirrorEnabled ?? false,
       };
       return this.commit(body, `还原到版本 ${revision}`, operatorDeviceId, baseRevision);
     });

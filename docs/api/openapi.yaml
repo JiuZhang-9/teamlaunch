@@ -742,6 +742,12 @@ components:
           type: array
           maxItems: 8
           items: { $ref: '#/components/schemas/Group' }
+        mirrorEnabled:
+          type: boolean
+          default: false
+          description: >-
+            局域网镜像开关（管理员发布、员工跟随）：默认关闭。刻意不参与 contentHash——
+            旧客户端会剥离这个未知字段，若进哈希会导致其重算不一致而拒收整份配置。
 
     PublishRequest:
       type: object

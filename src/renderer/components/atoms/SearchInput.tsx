@@ -2,7 +2,7 @@
  * SearchInput 原子 —— 工具栏搜索框（w 280，图标 16）与迷你面板搜索框（h 40，图标 20）共用。
  * Loading 态（防抖计算中）不显示转圈，只由调用方在结果区表达，避免输入框内闪动。
  */
-import { Globe, Search, X } from 'lucide-react';
+import { Globe, PanelTopClose, Search, X } from 'lucide-react';
 import { forwardRef, type InputHTMLAttributes } from 'react';
 
 export interface SearchInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> {
@@ -13,10 +13,16 @@ export interface SearchInputProps extends Omit<InputHTMLAttributes<HTMLInputElem
    * 与清除按钮并排；mousedown 阻止默认，避免点击时输入框失焦把搜索浮层收掉。
    */
   onWebSearch?(): void;
+  /**
+   * 打开后自动关闭窗口（2026-12-19 用户要求）：提供回调时，搜索框右侧常驻一个开关按钮。
+   * 默认关（主窗口打开后保持不关）；开启后与快捷窗口一致，成功打开即收起主窗口。
+   */
+  autoClose?: boolean;
+  onToggleAutoClose?(): void;
 }
 
 export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(function SearchInput(
-  { variant = 'toolbar', onClear, onWebSearch, className = '', value, ...rest },
+  { variant = 'toolbar', onClear, onWebSearch, autoClose = false, onToggleAutoClose, className = '', value, ...rest },
   ref,
 ) {
   const palette = variant === 'palette';
@@ -51,6 +57,24 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
         ].join(' ')}
         {...rest}
       />
+      {onToggleAutoClose && (
+        <button
+          type="button"
+          aria-label="打开后自动关闭窗口"
+          aria-pressed={autoClose}
+          title={autoClose ? '打开后自动关闭窗口：已开启（点击关闭）' : '打开后自动关闭窗口：已关闭（点击开启）'}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onToggleAutoClose}
+          className={[
+            'mr-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-sm transition-colors duration-[var(--motion-fast)]',
+            autoClose
+              ? 'bg-[var(--accent-tint)] text-[var(--accent-text)]'
+              : 'text-[var(--muted)] hover:bg-surface-hover hover:text-fg',
+          ].join(' ')}
+        >
+          <PanelTopClose size={palette ? 18 : 16} strokeWidth={2} aria-hidden />
+        </button>
+      )}
       {hasValue && onWebSearch && (
         <button
           type="button"

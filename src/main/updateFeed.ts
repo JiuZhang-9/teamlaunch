@@ -8,6 +8,12 @@
  */
 
 let base: string | null = null;
+/**
+ * 局域网镜像是否允许使用（2026-12-10，管理员发布、员工跟随）：默认 false。
+ * 由团队配置 `mirrorEnabled` 驱动——员工端在同步到配置后写入，管理员端在发布后写入。
+ * 关闭时 updater 连 `/updates` 都不探，等价于"只有 GitHub 一个源"。
+ */
+let enabled = false;
 
 export function setUpdateFeedBase(next: string | null): void {
   base = next && next.replace(/\/+$/, '');
@@ -15,4 +21,12 @@ export function setUpdateFeedBase(next: string | null): void {
 
 export function getUpdateFeedBase(): string | null {
   return base;
+}
+
+export function setMirrorEnabled(next: boolean): void {
+  enabled = next;
+}
+
+export function isMirrorEnabled(): boolean {
+  return enabled;
 }

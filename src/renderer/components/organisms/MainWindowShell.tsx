@@ -81,7 +81,7 @@ const OFFLINE_BANNER_STATES = new Set([
 ]);
 
 export function MainWindowShell() {
-  const { tab, setTab, setEditingLock, query, setQuery, runtime, openEntry, dialog, openDialog, closeDialog, feedbackTargetId, openEntryEditor, entryEditor, typeFilter, toggleTypeFilter, clearTypeFilter, openSettings, selecting, selected, toggleSelecting, addSelected, selectMany, clearSelected, exitSelecting, launchChain, quickAddFromText, runSavedChain } =
+  const { tab, setTab, setEditingLock, query, setQuery, runtime, openEntry, revealEntry, dialog, openDialog, closeDialog, feedbackTargetId, openEntryEditor, entryEditor, typeFilter, toggleTypeFilter, clearTypeFilter, openSettings, selecting, selected, toggleSelecting, addSelected, selectMany, clearSelected, exitSelecting, launchChain, quickAddFromText, runSavedChain } =
     useWorkbench();
   const { snapshot, refresh } = useSync();
   const { settings, patch } = useSettings();
@@ -533,6 +533,17 @@ export function MainWindowShell() {
     push({ title: '团队入口由管理员维护，本机未开启管理员模式', tone: 'info' });
   }, [tab, editing, settings.role, openEntryEditor, toggleEdit, push]);
 
+  /**
+   * 主窗口搜索「打开后自动关闭窗口」（2026-12-19 用户要求）：仅在设置开启时生效。
+   * 与快捷窗口同手感——收起主窗口（托盘开隐藏 / 托盘关最小化，不退出进程）并清掉搜索态；
+   * 只在**打开成功**后调用，失败仍留在窗口里把原因说清楚。
+   */
+  const closeAfterSearchOpen = useCallback(() => {
+    if (!settings.searchAutoClose) return;
+    closeSearch();
+    void api.window.hide();
+  }, [closeSearch, settings.searchAutoClose]);
+
   /** 主窗口搜索结果：系统程序直接开（成功记最近打开），连锁走启动链路（1.9.0），其余走既有 openEntry（含失败解释）。 */
   const handleSearchOpen = useCallback(
     (hit: PaletteHit) => {
@@ -540,15 +551,19 @@ export function MainWindowShell() {
         /* 书签不是入口：按普通网页打开（仍走设置里的浏览器），不落库；
            打开成功后按"直接打开的网页"记一条最近打开。失败如实说明。 */
         void api.entries.openObject(hit.entry).then((r) => {
-          if (r.ok) recordDirectOpen(hit.entry, settings.recentIncludeUnlisted);
-          else push({ title: `没能打开书签「${hit.entry.name}」，请在浏览器里确认链接`, tone: 'danger', duration: 6000 });
+          if (r.ok) {
+            recordDirectOpen(hit.entry, settings.recentIncludeUnlisted);
+            closeAfterSearchOpen();
+          } else push({ title: `没能打开书签「${hit.entry.name}」，请在浏览器里确认链接`, tone: 'danger', duration: 6000 });
         });
         return;
       }
       if (hit.kind === 'system') {
         void api.entries.openObject(hit.entry).then((r) => {
-          if (r.ok) recordDirectOpen(hit.entry, settings.recentIncludeUnlisted);
-          else push({ title: `没能打开「${hit.entry.name}」，可能已被卸载或没有权限`, tone: 'danger', duration: 6000 });
+          if (r.ok) {
+            recordDirectOpen(hit.entry, settings.recentIncludeUnlisted);
+            closeAfterSearchOpen();
+          } else push({ title: `没能打开「${hit.entry.name}」，可能已被卸载或没有权限`, tone: 'danger', duration: 6000 });
         });
         return;
       }
@@ -563,18 +578,22 @@ export function MainWindowShell() {
           push({ title: '这条连锁里的入口都已不存在，删掉它或重新保存一条', tone: 'warn' });
           return;
         }
-        /* 与主页连锁同一启动器（含间隔与窗口摆位回放）；搜索态不关，方便连着开别的。 */
+        /* 与主页连锁同一启动器（含间隔与窗口摆位回放）；默认搜索态不关，方便连着开别的。
+           开启「打开后自动关闭窗口」时与快捷窗口一致：启动即收起主窗口。 */
         void runSavedChain(res.entries, chain.intervalMs, chain.name, res.missing.length, (entry) => {
           if (entry.type === 'web') return;
           void api.windowLayout.apply(chain.id, entry.id);
         }, chain.id);
+        closeAfterSearchOpen();
         return;
       }
       /* 剪贴板新内容与最近打开里的未加入入口项：记录按描述走，不写假的入口 id。 */
       const direct = hit.kind === 'clip-new' || hit.unlisted;
-      void openEntry(hit.entry, direct ? { record: 'direct' } : undefined);
+      void openEntry(hit.entry, direct ? { record: 'direct' } : undefined).then((ok) => {
+        if (ok) closeAfterSearchOpen();
+      });
     },
-    [allCandidates, chains, openEntry, push, resolveChain, runSavedChain, settings.recentIncludeUnlisted],
+    [allCandidates, chains, closeAfterSearchOpen, openEntry, push, resolveChain, runSavedChain, settings.recentIncludeUnlisted],
   );
 
   /** 搜索结果里的「加为入口」：系统程序交 .lnk 路径，剪贴板新内容交原文，走粘贴添加同一条链路。 */
@@ -1227,6 +1246,8 @@ export function MainWindowShell() {
               onSearchBlur={() => setSearchFocused(false)}
               onSearchEscape={closeSearch}
               onWebSearch={webSearchAvailable ? () => void runWebSearch() : undefined}
+              searchAutoClose={settings.searchAutoClose}
+              onToggleSearchAutoClose={() => void patch({ searchAutoClose: !settings.searchAutoClose })}
               onSwitchTab={setTab}
               onToggleHome={toggleHome}
             />
@@ -1304,65 +1325,72 @@ export function MainWindowShell() {
                   </div>
                 </ScrollArea>
               </div>
-              {showSearch && (
-                <>
-                  {/* 遮罩（2026-11-15 用户拍板：默认变暗，「毛玻璃＋变暗」进设置）：盖满整个面板
-                      （含内边距，直抵侧栏边与窗口边缘），自上而下渐入。它不在任何
-                      data-tl-search-surface 里，点击任意位置都走既有的「点外面退出」链路。 */}
-                  <div
-                    aria-hidden
-                    data-tl-search-backdrop
-                    className="tl-search-backdrop-in absolute inset-0 z-[2] cursor-pointer"
-                    style={{
-                      background:
-                        settings.searchBackdrop === 'frost' ? 'var(--search-scrim-frost)' : 'var(--search-scrim)',
-                      maskImage: 'linear-gradient(to bottom, transparent 0px, #000 340px)',
-                      ...(settings.searchBackdrop === 'frost' ? { backdropFilter: 'blur(10px)' } : {}),
-                    }}
-                  />
-                  {/* 结果浮层卡（2026-11-15 用户拍板）：高度自适应内容，硬上限面板一半（超出卡内滚动）。
-                      data-tl-search-surface 在外壳这层也要有：卡片边框与内边距都算搜索面，
-                      点卡片边上不退出；WindowSearchView 根节点自带一份，嵌套无碍。
-                      onMouseDown preventDefault 与 PaletteResults 同款：点卡片任何空白不抢走输入框焦点
-                      （查询为空时失焦会直接收起搜索，点卡片边框就关显得像 bug）。 */}
-                  <div
-                    data-tl-search-surface
-                    className="tl-search-card-in absolute inset-x-[calc(var(--space-6)-var(--space-2))] top-[var(--space-5)] z-[3] flex max-h-[calc(50%_-_var(--space-5))] flex-col overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-default)]"
-                    style={{ background: 'var(--bg-surface)', boxShadow: 'var(--elev-3)' }}
-                    onMouseDown={(e) => e.preventDefault()}
-                  >
-                    <WindowSearchView
-                      query={debouncedQuery}
-                      hits={hits}
-                      debouncing={query !== debouncedQuery}
-                      quickAccess={quickAccess}
-                      tabLabel={tab === 'team' ? '团队入口' : '个人入口'}
-                      icons={iconsForSearch}
-                      runtime={runtime}
-                      selectedIndex={searchIndex}
-                      onSelectIndex={setSearchIndex}
-                      onOpen={handleSearchOpen}
-                      onAddToPersonal={handleSearchAdd}
-                      onAddRecentEntry={handleRecentAddEntry}
-                      onFavoriteRecent={handleRecentFavorite}
-                      recentCount={recent.length}
-                      onClear={() => setQuery('')}
-                      programScanning={programs.scanning}
-                      programError={programs.error}
-                      teamUnavailable={!p.renderable && personal.groups.some((g) => g.entries.length > 0)}
-                      onReorderFavorites={reorderFavorites}
-                      onToggleFavorite={(entryId) => void toggleFavorite(entryId)}
-                      isFavorite={isFavorite}
-                      webSearch={
-                        webSearchAvailable
-                          ? { query, engine: webSearchEngine?.engine, onRun: () => void runWebSearch() }
-                          : undefined
-                      }
-                    />
-                  </div>
-                </>
-              )}
             </div>
+            {showSearch && (
+              <>
+                {/* 遮罩（2026-11-15 用户拍板；2026-12-19 改直接挂面板层并去掉边缘羽化）：
+                    直接子级相对 #tl-panel-* 定位，inset-0 盖满整个面板（含内边距，直抵
+                    侧栏边与窗口边缘）；模糊层整面铺到边、不羽化边缘；压暗仍自上而下
+                    340px 渐入——渐变写在背景色上，不再用 mask（mask 会把模糊层一起羽化
+                    并和 backdrop-filter 叠出内缩硬边）。它不在任何 data-tl-search-surface
+                    里，点击任意位置都走既有的「点外面退出」链路。 */}
+                <div
+                  aria-hidden
+                  data-tl-search-backdrop
+                  className="tl-search-backdrop-in absolute inset-0 z-[2] cursor-pointer"
+                  style={{
+                    background:
+                      settings.searchBackdrop === 'frost'
+                        ? 'linear-gradient(to bottom, transparent 0px, var(--search-scrim-frost) 340px)'
+                        : 'linear-gradient(to bottom, transparent 0px, var(--search-scrim) 340px)',
+                    ...(settings.searchBackdrop === 'frost' ? { backdropFilter: 'blur(10px)' } : {}),
+                  }}
+                />
+                {/* 结果浮层卡（2026-11-15 用户拍板；2026-12-19 随遮罩改挂面板层）：
+                    高度自适应内容，硬上限面板一半（超出卡内滚动）；坐标相对 #tl-panel-*，
+                    inset-x --space-6 / top --space-5 与原型和卡片网格左缘对齐。
+                    data-tl-search-surface 在外壳这层也要有：卡片边框与内边距都算搜索面，
+                    点卡片边上不退出；WindowSearchView 根节点自带一份，嵌套无碍。
+                    onMouseDown preventDefault 与 PaletteResults 同款：点卡片任何空白不抢走输入框焦点
+                    （查询为空时失焦会直接收起搜索，点卡片边框就关显得像 bug）。 */}
+                <div
+                  data-tl-search-surface
+                  className="tl-search-card-in absolute inset-x-[var(--space-6)] top-[var(--space-5)] z-[3] flex max-h-[calc(50%_-_var(--space-5))] flex-col overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-default)]"
+                  style={{ background: 'var(--bg-surface)', boxShadow: 'var(--elev-3)' }}
+                  onMouseDown={(e) => e.preventDefault()}
+                >
+                  <WindowSearchView
+                    query={debouncedQuery}
+                    hits={hits}
+                    debouncing={query !== debouncedQuery}
+                    quickAccess={quickAccess}
+                    tabLabel={tab === 'team' ? '团队入口' : '个人入口'}
+                    icons={iconsForSearch}
+                    runtime={runtime}
+                    selectedIndex={searchIndex}
+                    onSelectIndex={setSearchIndex}
+                    onOpen={handleSearchOpen}
+                    onAddToPersonal={handleSearchAdd}
+                    onAddRecentEntry={handleRecentAddEntry}
+                    onFavoriteRecent={handleRecentFavorite}
+                    recentCount={recent.length}
+                    onClear={() => setQuery('')}
+                    programScanning={programs.scanning}
+                    programError={programs.error}
+                    teamUnavailable={!p.renderable && personal.groups.some((g) => g.entries.length > 0)}
+                    onReorderFavorites={reorderFavorites}
+                    onToggleFavorite={(entryId) => void toggleFavorite(entryId)}
+                    isFavorite={isFavorite}
+                    onReveal={(entry) => void revealEntry(entry)}
+                    webSearch={
+                      webSearchAvailable
+                        ? { query, engine: webSearchEngine?.engine, onRun: () => void runWebSearch() }
+                        : undefined
+                    }
+                  />
+                </div>
+              </>
+            )}
           </div>
 
           {(selecting || selected.length > 0) && !editing && (

@@ -76,6 +76,11 @@ export interface SettingsPanelProps {
   adminStatus: AdminStatus | null;
   /** 本机角色的即时值（settings.role）：开关直接反映用户意图，不等异步重装完成。 */
   roleAdmin: boolean;
+  /** 局域网镜像开关（2026-12-10）：值来自团队配置（管理员草稿 / 已发布配置）。 */
+  mirrorEnabled: boolean;
+  /** 只有管理员能改；员工机置灰，只读跟随管理员发布的配置。 */
+  mirrorEditable: boolean;
+  onToggleMirror(next: boolean): void;
   /** 开启/关闭管理员模式（关=停本机同步服务，视图层负责确认）。 */
   onToggleAdmin(next: boolean): void;
   /** 设置口令（未设置）或修改口令（已设置），视图层弹对应对话框。 */
@@ -282,6 +287,7 @@ function GlobalHotkeyField({
 export function SettingsPanel({
   settings, onPatch, onClose, onViewPrivacy, zoom, onZoom, onCopyDeviceId, onOpenChangelog,
   adminStatus, roleAdmin, onToggleAdmin, onSetOrChangePassphrase, onOpenUpdatesFolder,
+  mirrorEnabled, mirrorEditable, onToggleMirror,
   onCheckUpdate, updateChecking = false, updateStatus, announcedAt,
   hotkeyConflicts = [], teamRevision, deviceId, initialSection,
 }: SettingsPanelProps) {
@@ -791,6 +797,26 @@ export function SettingsPanel({
                   ariaLabel="自动检查更新"
                   checked={settings.autoCheckUpdates}
                   onChange={(next) => onPatch({ autoCheckUpdates: next })}
+                />
+              }
+            />
+
+            {/* 局域网镜像（2026-12-10 用户要求）：默认关；管理员改、随发布下发全员；
+                没设置管理员的机器只读（灰色）。员工机不能自行开，否则镜像就失去
+                "由管理员统一控制"的意义。 */}
+            <Row
+              title="使用局域网镜像"
+              detail={
+                mirrorEditable
+                  ? '默认关闭。开启后更新检查会同时使用管理员机上的镜像（内网更快，GitHub 不可达时由它供货）；修改会进入编辑模式，发布后全员生效'
+                  : '由管理员随团队配置发布；当前机器未设置管理员，不能修改'
+              }
+              control={
+                <Switch
+                  ariaLabel="使用局域网镜像"
+                  checked={mirrorEnabled}
+                  disabled={!mirrorEditable}
+                  onChange={onToggleMirror}
                 />
               }
             />

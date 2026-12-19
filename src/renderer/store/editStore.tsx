@@ -31,6 +31,7 @@ const EMPTY_CONFIG: TeamConfig = {
   publishedAt: '',
   groups: [],
   announcements: [],
+  mirrorEnabled: false,
 };
 
 interface EditCtx {
@@ -70,6 +71,11 @@ interface EditCtx {
   updateAnnouncement(id: string, patch: { title?: string; body?: string; backgroundImageUrl?: string | null }): void;
   removeAnnouncement(id: string): void;
   moveAnnouncement(id: string, delta: -1 | 1): void;
+  /**
+   * 局域网镜像开关（2026-12-10）：管理员改草稿，随发布下发全员。
+   * 设置页不在编辑态时点开关会自动进入编辑模式（否则 mutate 会被守卫静默丢弃）。
+   */
+  setMirrorEnabled(next: boolean): void;
   renameGroup(groupId: string, name: string): void;
   /** 分组整体换序；已到边界时不动（不是循环移动）。 */
   moveGroup(groupId: string, delta: -1 | 1): void;
@@ -411,6 +417,21 @@ export function EditProvider({ children }: { children: ReactNode }) {
         [list[i], list[j]] = [list[j], list[i]];
         return { ...c, announcements: list };
       });
+    },
+    /**
+     * 局域网镜像开关：设置页可直接点（管理员），不在编辑态时**自动进入编辑模式**——
+     * 否则 mutate 的 `if (!editing) return` 会让开关看起来点了没反应。
+     * 改的是草稿，发布后才写进团队配置并下发给员工。
+     */
+    setMirrorEnabled(next: boolean) {
+      if (!editing) {
+        setDraft((cur) => ({ ...(cur ?? clone(published ?? EMPTY_CONFIG)), mirrorEnabled: next }));
+        setUndoSnapshot(null);
+        setEditing(true);
+        setLastError(null);
+        return;
+      }
+      mutate((c) => ({ ...c, mirrorEnabled: next }));
     },
     addGroup(name) {
       /* 容量真守卫（同 createEntry）：分组数到顶就拒绝并说明，别等发布才被拦。 */

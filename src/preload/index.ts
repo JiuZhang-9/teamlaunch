@@ -28,6 +28,7 @@ import type {
   ProgramIndexSnapshot,
   PublishOutcome,
   RelocateResult,
+  RevealResult,
   ScanResult,
   SyncSnapshot,
   TeamLaunchApi,
@@ -161,7 +162,12 @@ const api: TeamLaunchApi = {
       if (gated.length === 0) return Promise.resolve(false);
       return invoke<boolean>('tl:entries-copy-many', gated);
     },
-    reveal: (entryId) => invoke<void>('tl:entries-reveal', entryId),
+    reveal: (entry) => {
+      // 与 openObject 同一闸：入口对象过 schema 再交给主进程（最近打开的未加入入口项也能定位）。
+      const gate = EntrySchema.safeParse(entry);
+      if (!gate.success) return Promise.resolve({ ok: false as const, reason: 'UNKNOWN' as const });
+      return invoke<RevealResult>('tl:entries-reveal', gate.data);
+    },
     openExternal: (url) => invoke<void>('tl:entries-open-external', url),
     pick: (kind) => invoke<PickResult>('tl:entries-pick', kind),
     scanStartMenu: () => invoke<ScanResult>('tl:entries-scan'),
@@ -296,6 +302,8 @@ const api: TeamLaunchApi = {
     min: () => invoke<void>('tl:window', 'min'),
     toggleMax: () => invoke<void>('tl:window', 'max'),
     close: () => invoke<void>('tl:window', 'close'),
+    /** 收起主窗口（2026-12-19）：托盘开启时隐藏到托盘；托盘关闭时最小化。不退出进程。 */
+    hide: () => invoke<void>('tl:window', 'hide'),
     setZoom: (zoomPercent: number) => invoke<void>('tl:window-zoom', zoomPercent),
   },
 
