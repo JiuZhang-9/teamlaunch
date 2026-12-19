@@ -39,9 +39,9 @@ npm run verify:all && npm run verify:qa && npm run typecheck && npm run lint   #
 `docs/design-system/`｜分发与现场排障 `docs/DELIVERY.md`｜开发细节 `docs/DEVELOPMENT.md`｜
 决策与待办登记 `docs/decisions/OPEN-DECISIONS.md` + `docs/decisions/ADR-001..008`
 
-## 当前状态（2026-12-10，latest = v1.12.2 已发布）
+## 当前状态（2026-12-19，latest = v1.14.1 已发布）
 
-- v1.0.13 起逐版发布到 **v1.12.2**（latest = v1.12.2；自 1.1.0 起小修改按最后一位递增，
+- v1.0.13 起逐版发布到 **v1.14.1**（latest = v1.14.1；自 1.1.0 起小修改按最后一位递增，
   大改按 minor 递增：1.2.0 起每块功能一个 minor）
 - 用户反馈多批：v1.0.33（隐私门披露 / 书签两步 / 更新进度环）、v1.0.34（窗口尺寸记忆 / 卡片框选 /
   分组多选删 / 组名点击改名）、v1.0.35（连锁收藏 / 面板透明度 / Ctrl+空格 / Ctrl+Tab / 图标重画）、
@@ -136,6 +136,20 @@ npm run verify:all && npm run verify:qa && npm run typecheck && npm run lint   #
   ③ 收藏角标统一为五角星：实心=已收藏、空心=未收藏，不再用叉号；
   ④ 设置/帮助/更新日志支持点遮罩空白关闭（`Dialog.closeOnBackdrop`，表单弹窗不放开）。
   `verify:recent` 增补排序/右键文案/星标源码断言
+- v1.13.0（2026-12-10，**随 v1.14.1 一起发布**——1.14.1 包含本批全部改动）：局域网镜像开关
+  （`TeamConfigBodySchema.mirrorEnabled` 默认 false、不参与 contentHash 兼容旧端；
+  设置·关于开关管理员可改随配置发布；关闭时 `mirrorFeedUrl()` 直接 null 不探镜像；
+  新增 `verify:update-mirror` 进 `verify:all`）
+- v1.14.0（2026-12-19，**随 v1.14.1 一起发布**）：右键「打开文件目录」（应用/文件夹入口在收藏格/
+  最近打开/搜索浮层/快捷窗口/团队·个人·编辑态卡片菜单均可定位并选中，`shared/entry-actions.ts`
+  + `verify:entry-actions`；网页与连锁不显示该项）+ 主窗口搜索「打开后自动关闭窗口」
+  （`settings.searchAutoClose` 默认 false；搜索框右侧常驻开关；成功打开才 `api.window.hide()`
+  清空搜索态，失败留窗提示；`tl:window 'hide'`）
+- v1.14.1（2026-12-19，已发布；commit `7c1134b` + tag/Release v1.14.1 四件套，
+  exe 118,528,212；局域网镜像已同步 1.14.1 三件套）：主窗口搜索浮层遮罩修复——
+  遮罩与结果卡改挂 `#tl-panel-*` 直接子级，`inset-0` 盖满整个面板（含内边距，直抵侧栏边与窗口边缘）；
+  删除 mask 不羽化边缘（模糊层整面铺满四边），压暗 340px 自上而下渐入改写入背景色渐变；
+  结果卡改面板级坐标 `inset-x 24 / top 20` 与卡片网格左缘对齐
 - **O-05 已全关**（PVR + Dependabot alerts + security updates，均复核）；仍待办：
   局域网多机同步 + 员工机 per-user 装法（**仅公司环境测**，用户 2026-10-20 去公司实测）、
   360 信任区（用户"先这样吧"）、代码签名（用户"不着急"）、O-01..O-03 三个 PM 小裁定（有默认实现）、
